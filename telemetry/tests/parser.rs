@@ -3,7 +3,7 @@ use flate2::Compression;
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
 use std::sync::{Arc, Barrier};
-use telemetry_proof::{parse_jsonl, Consent, TokenUsage};
+use telemetry::{parse_jsonl, Consent, TokenUsage};
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/codex-cli.jsonl");
 
@@ -351,7 +351,7 @@ fn compressed_fixture_matches_plain_parse() {
 
 #[test]
 fn token_totals_match_agentmeter_codex_031_on_supported_fixture() {
-    let home = std::env::temp_dir().join(format!("telemetry-proof-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("telemetry-{}", std::process::id()));
     let rollout =
         home.join("sessions/2026/11/30/rollout-2026-11-30T00-00-00-thread-fixture-01.jsonl");
     std::fs::create_dir_all(rollout.parent().unwrap()).unwrap();

@@ -163,7 +163,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "telemetry-proof"
+name = "telemetry"
 version = "0.1.0"
 dependencies = [
  "agentmeter-codex",

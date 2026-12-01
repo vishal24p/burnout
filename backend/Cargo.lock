@@ -372,7 +372,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",
- "telemetry-proof",
+ "telemetry",
  "windows-registry",
  "zstd",
 ]
@@ -3896,7 +3896,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "telemetry-proof"
+name = "telemetry"
 version = "0.1.0"
 dependencies = [
  "flate2",

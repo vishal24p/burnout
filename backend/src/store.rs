@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
-use telemetry_proof::{Consent, Rollout, TokenUsage};
+use telemetry::{Consent, Rollout, TokenUsage};
 
 // Version 3 adds local app settings. Version 2 databases migrate in place.
 const SCHEMA_VERSION: i64 = 3;
@@ -28,10 +28,19 @@ impl std::fmt::Display for StoreError {
             Self::MissingThreadId => f.write_str("rollout has no thread ID"),
             Self::ProjectNotFound => f.write_str("project consent is not set"),
             Self::UsageConsentRequired => f.write_str("project has no usage consent"),
-            Self::RolloutProjectMismatch => f.write_str("rollout working directory does not match project path"),
-            Self::ThreadProjectMismatch => f.write_str("thread is already associated with another project"),
-            Self::UnsupportedSchemaVersion(version) => write!(f, "database schema version {version} requires explicit migration to version {SCHEMA_VERSION}"),
-            Self::ProjectPathUnavailable => f.write_str("project path must resolve to an existing directory"),
+            Self::RolloutProjectMismatch => {
+                f.write_str("rollout working directory does not match project path")
+            }
+            Self::ThreadProjectMismatch => {
+                f.write_str("thread is already associated with another project")
+            }
+            Self::UnsupportedSchemaVersion(version) => write!(
+                f,
+                "database schema version {version} requires explicit migration to version {SCHEMA_VERSION}"
+            ),
+            Self::ProjectPathUnavailable => {
+                f.write_str("project path must resolve to an existing directory")
+            }
             Self::InvalidInput(field) => write!(f, "{field} must not be empty or negative"),
             Self::CounterOutOfRange => f.write_str("token counter exceeds SQLite integer range"),
         }
@@ -200,9 +209,13 @@ impl Store {
     }
 
     pub fn snapshot_sources(&self) -> Result<Vec<(String, String)>, StoreError> {
-        let mut statement = self
-            .connection
-            .prepare("SELECT snapshot_key, thread_id FROM token_snapshots")?;
+        let mut statement = self.connection.prepare(
+            "SELECT snapshot_key, thread_id FROM (
+                    SELECT snapshot_key, thread_id, ROW_NUMBER() OVER (
+                        PARTITION BY thread_id ORDER BY id DESC
+                    ) AS rank FROM token_snapshots
+                 ) WHERE rank = 1",
+        )?;
         let sources = statement
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;

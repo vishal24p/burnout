@@ -4,7 +4,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    sync::{Arc, Mutex, mpsc},
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
-use telemetry_proof::{Consent, Rollout, TokenUsage, parse_jsonl};
+use telemetry::{parse_jsonl, Consent, Rollout, TokenUsage};
 
 use crate::dashboard::{self, Dashboard};
 use crate::quota::{self, QuotaSnapshot};
@@ -34,6 +34,7 @@ struct FileState {
     metadata: HashMap<PathBuf, CachedMetadata>,
     usage: HashMap<PathBuf, UsageVersion>,
     errors: HashMap<PathBuf, SourceError>,
+    ambiguous_threads: HashSet<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -169,12 +170,29 @@ impl AppState {
             return Ok(());
         }
         let present: HashSet<PathBuf> = paths.iter().cloned().collect();
+        let previous_snapshot_sources = self
+            .store
+            .lock()
+            .map_err(lock_error)?
+            .snapshot_sources()
+            .map_err(|error| error.to_string())?;
+        let missing_latest_digests: HashMap<String, String> = previous_snapshot_sources
+            .iter()
+            .filter_map(|(key, thread_id)| {
+                let (path, digest) = source_details_from_key(key)?;
+                (!present.contains(&path)
+                    && !directory_errors
+                        .iter()
+                        .any(|directory| path.starts_with(directory)))
+                .then(|| (thread_id.clone(), digest))
+            })
+            .collect();
         let mut successful_threads = HashSet::new();
         for path in paths {
             if cancelled(stop.map(Arc::as_ref)) {
                 return Ok(());
             }
-            match self.process_rollout(&path, stop) {
+            match self.process_rollout(&path, stop, &missing_latest_digests) {
                 Ok(()) => {
                     let mut files = self.files.lock().map_err(lock_error)?;
                     files.errors.remove(&path);
@@ -242,11 +260,20 @@ impl AppState {
             }
         }
         for (key, thread_id) in snapshot_sources {
-            let Some(path) = source_path_from_key(&key) else {
+            let Some((path, digest)) = source_details_from_key(&key) else {
                 continue;
             };
+            let identical_source_present = files.usage.iter().any(|(candidate, version)| {
+                present.contains(candidate)
+                    && version.digest == digest
+                    && files
+                        .metadata
+                        .get(candidate)
+                        .and_then(|metadata| metadata.rollout.thread_id.as_deref())
+                        == Some(thread_id.as_str())
+            });
             if !present.contains(&path)
-                && !successful_threads.contains(&thread_id)
+                && !identical_source_present
                 && !directory_errors
                     .iter()
                     .any(|directory| path.starts_with(directory))
@@ -269,10 +296,29 @@ impl AppState {
                 },
             );
         }
+        let mut source_counts = HashMap::new();
+        for path in &present {
+            if let Some(thread_id) = files
+                .metadata
+                .get(path)
+                .and_then(|metadata| metadata.rollout.thread_id.as_ref())
+            {
+                *source_counts.entry(thread_id.clone()).or_insert(0usize) += 1;
+            }
+        }
+        files.ambiguous_threads = source_counts
+            .into_iter()
+            .filter_map(|(thread_id, count)| (count > 1).then_some(thread_id))
+            .collect();
         Ok(())
     }
 
-    fn process_rollout(&self, path: &Path, stop: Option<&Arc<AtomicBool>>) -> Result<(), String> {
+    fn process_rollout(
+        &self,
+        path: &Path,
+        stop: Option<&Arc<AtomicBool>>,
+        missing_latest_digests: &HashMap<String, String>,
+    ) -> Result<(), String> {
         if cancelled(stop.map(Arc::as_ref)) {
             return Err("monitor stopped".into());
         }
@@ -353,6 +399,18 @@ impl AppState {
         if cancelled(stop.map(Arc::as_ref)) {
             return Err("monitor stopped".into());
         }
+        if cached_metadata
+            .rollout
+            .thread_id
+            .as_ref()
+            .and_then(|thread_id| missing_latest_digests.get(thread_id))
+            .is_some_and(|latest_digest| latest_digest != &digest)
+        {
+            return Err(
+                "latest rollout source is missing; refusing to replace it with another source"
+                    .into(),
+            );
+        }
         let version = UsageVersion {
             fingerprint: fingerprint.clone(),
             digest: digest.clone(),
@@ -421,9 +479,11 @@ impl AppState {
             .map_err(lock_error)?
             .overview()
             .map_err(|error| error.to_string())?;
-        let source_error_count = self.files.lock().map_err(lock_error)?.errors.len();
+        let files = self.files.lock().map_err(lock_error)?;
+        let source_error_count = files.errors.len();
+        let ambiguous_sources = !files.ambiguous_threads.is_empty();
         overview.source_error_count = source_error_count;
-        if source_error_count > 0 {
+        if source_error_count > 0 || ambiguous_sources {
             overview.incomplete = true;
             if let Some(usage) = overview.usage.as_mut() {
                 usage.incomplete = true;
@@ -439,21 +499,19 @@ impl AppState {
             .map_err(lock_error)?
             .sessions(project_path)
             .map_err(|error| error.to_string())?;
-        let errors = self
-            .files
-            .lock()
-            .map_err(lock_error)?
-            .errors
-            .values()
-            .cloned()
-            .collect::<Vec<_>>();
+        let files = self.files.lock().map_err(lock_error)?;
+        let errors = files.errors.values().cloned().collect::<Vec<_>>();
+        let ambiguous_threads = files.ambiguous_threads.clone();
         let unassociated_error = errors.iter().any(|error| error.thread_id.is_none());
         let failed_threads: HashSet<String> = errors
             .iter()
             .filter_map(|error| error.thread_id.clone())
             .collect();
         for session in &mut sessions {
-            if unassociated_error || failed_threads.contains(&session.thread_id) {
+            if unassociated_error
+                || failed_threads.contains(&session.thread_id)
+                || ambiguous_threads.contains(&session.thread_id)
+            {
                 session.incomplete = true;
                 if let Some(usage) = session.usage.as_mut() {
                     usage.incomplete = true;
@@ -946,12 +1004,12 @@ fn is_rollout(path: &Path) -> bool {
     name.starts_with("rollout-") && (name.ends_with(".jsonl") || name.ends_with(".jsonl.zst"))
 }
 
-fn source_path_from_key(key: &str) -> Option<PathBuf> {
+fn source_details_from_key(key: &str) -> Option<(PathBuf, String)> {
     let (path, digest) = key.rsplit_once(':')?;
     (digest.len() == 64
         && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
         && is_rollout(Path::new(path)))
-    .then(|| PathBuf::from(path))
+    .then(|| (PathBuf::from(path), digest.to_ascii_lowercase()))
 }
 
 fn text_reader(file: File, path: &Path) -> io::Result<Box<dyn Read>> {
@@ -1572,12 +1630,10 @@ mod tests {
         .unwrap();
         let state = AppState::with_home(Store::open_in_memory().unwrap(), Some(home));
         state.refresh(true).unwrap();
-        let expected = vec![
-            fs::canonicalize(&project)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
-        ];
+        let expected = vec![fs::canonicalize(&project)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()];
 
         deliver_new_projects(&state, &|projects| Err(projects));
 
@@ -1628,12 +1684,10 @@ mod tests {
 
         assert_eq!(
             restarted.take_new_projects(),
-            vec![
-                fs::canonicalize(&new_project)
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned()
-            ]
+            vec![fs::canonicalize(&new_project)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()]
         );
         drop(restarted);
         fs::remove_dir_all(root).unwrap();
@@ -1954,14 +2008,12 @@ mod tests {
                 .unwrap(),
             Some(Consent::MetadataOnly)
         );
-        assert!(
-            !state
-                .files
-                .lock()
-                .unwrap()
-                .errors
-                .contains_key(&rollout_key)
-        );
+        assert!(!state
+            .files
+            .lock()
+            .unwrap()
+            .errors
+            .contains_key(&rollout_key));
         assert_eq!(
             state
                 .store
@@ -2090,13 +2142,11 @@ mod tests {
             startup_approved(windows_registry::Type::Bytes, &not_editable_disabled),
             Ok(false)
         );
-        assert!(
-            startup_approved(
-                windows_registry::Type::Bytes,
-                &[0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-            )
-            .is_err()
-        );
+        assert!(startup_approved(
+            windows_registry::Type::Bytes,
+            &[0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        )
+        .is_err());
         assert!(startup_approved(windows_registry::Type::Bytes, &[1, 2, 3]).is_err());
         assert!(startup_approved(windows_registry::Type::String, &enabled).is_err());
     }
@@ -2124,13 +2174,11 @@ mod tests {
 
         remove_registry_value(autostart_registry_root(), &key_path, "test entry").unwrap();
 
-        assert!(
-            autostart_registry_root()
-                .open(&key_path)
-                .unwrap()
-                .get_string("test entry")
-                .is_err()
-        );
+        assert!(autostart_registry_root()
+            .open(&key_path)
+            .unwrap()
+            .get_string("test entry")
+            .is_err());
     }
 
     #[cfg(target_os = "windows")]
@@ -2156,13 +2204,11 @@ mod tests {
 
         remove_registry_value(autostart_registry_root(), &key_path, "test entry").unwrap();
 
-        assert!(
-            autostart_registry_root()
-                .open(&key_path)
-                .unwrap()
-                .get_string("test entry")
-                .is_err()
-        );
+        assert!(autostart_registry_root()
+            .open(&key_path)
+            .unwrap()
+            .get_string("test entry")
+            .is_err());
     }
 
     #[test]
@@ -2272,11 +2318,9 @@ mod tests {
         state.refresh(true).unwrap();
         let sessions = state.store.lock().unwrap().sessions(None).unwrap();
         assert_eq!(sessions.len(), 2);
-        assert!(
-            sessions
-                .iter()
-                .any(|session| session.thread_id == "after-error")
-        );
+        assert!(sessions
+            .iter()
+            .any(|session| session.thread_id == "after-error"));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2309,11 +2353,9 @@ mod tests {
             Some(home),
         ));
         state.refresh(true).unwrap();
-        assert!(
-            state.store.lock().unwrap().sessions(None).unwrap()[0]
-                .usage
-                .is_none()
-        );
+        assert!(state.store.lock().unwrap().sessions(None).unwrap()[0]
+            .usage
+            .is_none());
 
         let gate = state.refresh_lock.lock().unwrap();
         let state_for_thread = Arc::clone(&state);
@@ -2473,9 +2515,69 @@ mod tests {
                 .snapshot_sources()
                 .unwrap()
                 .len(),
-            3
+            2
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn missing_latest_thread_source_stays_incomplete_across_restart() {
+        for (case, low_name, high_name, expected_input, expected_incomplete) in [
+            (
+                "remove-newest",
+                "rollout-a-low.jsonl",
+                "rollout-b-high.jsonl",
+                20,
+                true,
+            ),
+            (
+                "remove-older",
+                "rollout-b-low.jsonl",
+                "rollout-a-high.jsonl",
+                10,
+                false,
+            ),
+        ] {
+            let root = test_path(case);
+            let home = root.join("codex");
+            let project = root.join("project");
+            let sessions = home.join("sessions/2026/11/30");
+            fs::create_dir_all(&sessions).unwrap();
+            fs::create_dir_all(&project).unwrap();
+            let project_path = fs::canonicalize(&project)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            let low_path = sessions.join(low_name);
+            let high_path = sessions.join(high_name);
+            fs::write(&low_path, rollout_log(&project, "same-thread", 10)).unwrap();
+            fs::write(&high_path, rollout_log(&project, "same-thread", 20)).unwrap();
+
+            let database = root.join("burnout.sqlite");
+            let state = AppState::with_home(Store::open(&database).unwrap(), Some(home.clone()));
+            state.refresh(true).unwrap();
+            state.set_monitoring(&project_path, true).unwrap();
+
+            let session = state.sessions(Some(&project_path)).unwrap().remove(0);
+            assert!(session.incomplete);
+            assert!(session.usage.as_ref().unwrap().incomplete);
+            let overview = state.overview().unwrap();
+            assert!(overview.incomplete);
+            assert!(overview.usage.unwrap().incomplete);
+
+            drop(state);
+            fs::remove_file(high_path).unwrap();
+            let state = AppState::with_home(Store::open(&database).unwrap(), Some(home));
+            state.refresh(true).unwrap();
+            let session = state.sessions(Some(&project_path)).unwrap().remove(0);
+            assert_eq!(session.usage.as_ref().unwrap().input, expected_input);
+            assert_eq!(session.incomplete, expected_incomplete);
+            let overview = state.overview().unwrap();
+            assert_eq!(overview.incomplete, expected_incomplete);
+            assert_eq!(overview.usage.unwrap().incomplete, expected_incomplete);
+            drop(state);
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]

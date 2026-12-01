@@ -7,7 +7,7 @@ The ignored parser benchmark creates one synthetic session metadata record and 1
 Run it with:
 
 ```powershell
-cargo test --manifest-path telemetry-proof/Cargo.toml synthetic_history_scan_reports_median_runtime -- --ignored --nocapture
+cargo test --manifest-path telemetry/Cargo.toml synthetic_history_scan_reports_median_runtime -- --ignored --nocapture
 ```
 
 Observed on Windows 11 Home with `rustc 1.97.1 (8bab26f4f 2026-07-14)` on 2026-12-01:
@@ -25,13 +25,13 @@ The ignored monitor benchmark creates a temporary Codex home with 8 projects and
 Run the debug-profile benchmark with:
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml synthetic_monitor_scan_benchmark -- --ignored --nocapture --test-threads=1
+cargo test --manifest-path backend/Cargo.toml synthetic_monitor_scan_benchmark -- --ignored --nocapture --test-threads=1
 ```
 
 Run the optimized release-profile benchmark with:
 
 ```powershell
-cargo test --release --manifest-path src-tauri/Cargo.toml synthetic_monitor_scan_benchmark -- --ignored --nocapture --test-threads=1
+cargo test --release --manifest-path backend/Cargo.toml synthetic_monitor_scan_benchmark -- --ignored --nocapture --test-threads=1
 ```
 
 Observed on 2026-12-01 on Windows 11 Home 10.0.26200, x86_64, `rustc 1.97.1 (8bab26f4f 2026-07-14)`, with 12 logical CPUs reported by `available_parallelism`. CPU model was not available in the environment inventory.
@@ -63,8 +63,8 @@ Keep speed `Unknown` when no authoritative request-level evidence is present. Do
 Focused validation commands:
 
 ```powershell
-cargo test --manifest-path telemetry-proof/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml monitor::tests::
+cargo test --manifest-path telemetry/Cargo.toml
+cargo test --manifest-path backend/Cargo.toml monitor::tests::
 ```
 
 These tests do not verify live Codex Desktop or CLI records, establish protocol field provenance against a live application, or characterize production histories. No Desktop fixture or live verification is claimed.
