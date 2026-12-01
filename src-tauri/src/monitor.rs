@@ -4,7 +4,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    sync::{mpsc, Arc, Mutex},
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
-use telemetry_proof::{parse_jsonl, Consent, Rollout, TokenUsage};
+use telemetry_proof::{Consent, Rollout, TokenUsage, parse_jsonl};
 
 use crate::dashboard::{self, Dashboard};
 use crate::quota::{self, QuotaSnapshot};
@@ -1572,10 +1572,12 @@ mod tests {
         .unwrap();
         let state = AppState::with_home(Store::open_in_memory().unwrap(), Some(home));
         state.refresh(true).unwrap();
-        let expected = vec![fs::canonicalize(&project)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned()];
+        let expected = vec![
+            fs::canonicalize(&project)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        ];
 
         deliver_new_projects(&state, &|projects| Err(projects));
 
@@ -1626,10 +1628,12 @@ mod tests {
 
         assert_eq!(
             restarted.take_new_projects(),
-            vec![fs::canonicalize(&new_project)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()]
+            vec![
+                fs::canonicalize(&new_project)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            ]
         );
         drop(restarted);
         fs::remove_dir_all(root).unwrap();
@@ -1950,12 +1954,14 @@ mod tests {
                 .unwrap(),
             Some(Consent::MetadataOnly)
         );
-        assert!(!state
-            .files
-            .lock()
-            .unwrap()
-            .errors
-            .contains_key(&rollout_key));
+        assert!(
+            !state
+                .files
+                .lock()
+                .unwrap()
+                .errors
+                .contains_key(&rollout_key)
+        );
         assert_eq!(
             state
                 .store
@@ -2084,7 +2090,13 @@ mod tests {
             startup_approved(windows_registry::Type::Bytes, &not_editable_disabled),
             Ok(false)
         );
-        assert!(startup_approved(windows_registry::Type::Bytes, &[0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(
+            startup_approved(
+                windows_registry::Type::Bytes,
+                &[0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            )
+            .is_err()
+        );
         assert!(startup_approved(windows_registry::Type::Bytes, &[1, 2, 3]).is_err());
         assert!(startup_approved(windows_registry::Type::String, &enabled).is_err());
     }
@@ -2112,11 +2124,13 @@ mod tests {
 
         remove_registry_value(autostart_registry_root(), &key_path, "test entry").unwrap();
 
-        assert!(autostart_registry_root()
-            .open(&key_path)
-            .unwrap()
-            .get_string("test entry")
-            .is_err());
+        assert!(
+            autostart_registry_root()
+                .open(&key_path)
+                .unwrap()
+                .get_string("test entry")
+                .is_err()
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -2142,11 +2156,13 @@ mod tests {
 
         remove_registry_value(autostart_registry_root(), &key_path, "test entry").unwrap();
 
-        assert!(autostart_registry_root()
-            .open(&key_path)
-            .unwrap()
-            .get_string("test entry")
-            .is_err());
+        assert!(
+            autostart_registry_root()
+                .open(&key_path)
+                .unwrap()
+                .get_string("test entry")
+                .is_err()
+        );
     }
 
     #[test]
@@ -2256,9 +2272,11 @@ mod tests {
         state.refresh(true).unwrap();
         let sessions = state.store.lock().unwrap().sessions(None).unwrap();
         assert_eq!(sessions.len(), 2);
-        assert!(sessions
-            .iter()
-            .any(|session| session.thread_id == "after-error"));
+        assert!(
+            sessions
+                .iter()
+                .any(|session| session.thread_id == "after-error")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2291,9 +2309,11 @@ mod tests {
             Some(home),
         ));
         state.refresh(true).unwrap();
-        assert!(state.store.lock().unwrap().sessions(None).unwrap()[0]
-            .usage
-            .is_none());
+        assert!(
+            state.store.lock().unwrap().sessions(None).unwrap()[0]
+                .usage
+                .is_none()
+        );
 
         let gate = state.refresh_lock.lock().unwrap();
         let state_for_thread = Arc::clone(&state);
@@ -2344,6 +2364,118 @@ mod tests {
         assert_eq!(usage.thread_id.as_deref(), Some("approved-thread"));
         assert_eq!(usage.usage.input, 10);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refresh_keeps_resumed_parent_and_fork_usage_separate_without_double_counting() {
+        let root = test_path("resume-fork-accounting");
+        let home = root.join("codex");
+        let project = root.join("project");
+        let sessions = home.join("sessions/2026/11/30");
+        fs::create_dir_all(&sessions).unwrap();
+        fs::create_dir_all(&project).unwrap();
+        let project_path = fs::canonicalize(&project)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+
+        let rollout = |thread_id: &str,
+                       parent_thread_id: Option<&str>,
+                       forked_from_id: Option<&str>,
+                       inputs: &[u64]| {
+            let meta = serde_json::json!({
+                "type": "session_meta",
+                "payload": {
+                    "id": thread_id,
+                    "parent_thread_id": parent_thread_id,
+                    "forked_from_id": forked_from_id,
+                    "cwd": project_path,
+                },
+            });
+            let mut rows = vec![meta.to_string()];
+            rows.extend(inputs.iter().enumerate().map(|(index, input)| {
+                serde_json::json!({
+                    "type": "event_msg",
+                    "payload": {
+                        "type": "token_count",
+                        "info": {
+                            "total_token_usage": {
+                                "input_tokens": input,
+                                "cached_input_tokens": 0,
+                                "output_tokens": index + 1,
+                                "reasoning_output_tokens": 0,
+                            },
+                        },
+                    },
+                })
+                .to_string()
+            }));
+            format!("{}\n", rows.join("\n"))
+        };
+
+        let parent_path = sessions.join("rollout-a-parent.jsonl");
+        let fork_path = sessions.join("rollout-b-fork.jsonl");
+        fs::write(
+            &parent_path,
+            rollout("parent-thread", None, None, &[10, 15]),
+        )
+        .unwrap();
+        fs::write(
+            &fork_path,
+            rollout(
+                "fork-thread",
+                Some("parent-thread"),
+                Some("parent-thread"),
+                &[4],
+            ),
+        )
+        .unwrap();
+
+        let state = AppState::with_home(Store::open_in_memory().unwrap(), Some(home));
+        state.refresh(true).unwrap();
+        state.set_monitoring(&project_path, true).unwrap();
+
+        fs::write(
+            &parent_path,
+            rollout("parent-thread", None, None, &[10, 15, 20]),
+        )
+        .unwrap();
+        state.refresh(true).unwrap();
+        state.refresh(true).unwrap();
+
+        let sessions = state.sessions(Some(&project_path)).unwrap();
+        let parent = sessions
+            .iter()
+            .find(|session| session.thread_id == "parent-thread")
+            .unwrap();
+        let fork = sessions
+            .iter()
+            .find(|session| session.thread_id == "fork-thread")
+            .unwrap();
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(parent.usage.as_ref().unwrap().input, 20);
+        assert_eq!(parent.usage.as_ref().unwrap().output, 3);
+        assert_eq!(fork.parent_thread_id.as_deref(), Some("parent-thread"));
+        assert_eq!(fork.forked_from_id.as_deref(), Some("parent-thread"));
+        assert_eq!(fork.usage.as_ref().unwrap().input, 4);
+
+        let overview = state.overview().unwrap();
+        let usage = overview.usage.unwrap();
+        assert_eq!(overview.session_count, 2);
+        assert!(!overview.incomplete);
+        assert_eq!(usage.input, 24);
+        assert_eq!(usage.output, 4);
+        assert_eq!(
+            state
+                .store
+                .lock()
+                .unwrap()
+                .snapshot_sources()
+                .unwrap()
+                .len(),
+            3
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
