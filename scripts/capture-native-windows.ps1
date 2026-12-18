@@ -7,6 +7,9 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class BurnoutDesktop {
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int X,Y; }
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr handle);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool ClientToScreen(IntPtr handle, ref Point point);
   [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left,Top,Right,Bottom; }
   [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr handle, out Bounds bounds);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr handle, int attribute, out Bounds bounds, int size);
@@ -76,6 +79,21 @@ function Invoke-Control([string]$Name) {
     }
     $pattern.Invoke()
 }
+function Click-SidebarToggle([string]$Before,[string]$After) {
+    [void](Wait-For { Find-Name $Before } $Before)
+    $handle = $app.MainWindowHandle
+    if ([BurnoutDesktop]::GetForegroundWindow() -ne $handle) { throw 'Burnout must be focused to click the sidebar toggle.' }
+    $scale = [BurnoutDesktop]::GetDpiForWindow($handle) / 96.0
+    if ($scale -le 0) { throw 'Could not read the Burnout window DPI.' }
+    $center = [BurnoutDesktop+Point]::new()
+    $center.X = [int][Math]::Round(30.5 * $scale)
+    $center.Y = [int][Math]::Round(24.5 * $scale)
+    if (-not [BurnoutDesktop]::ClientToScreen($handle,[ref]$center)) { throw 'Could not locate the sidebar toggle.' }
+    if (-not [BurnoutDesktop]::SetCursorPos($center.X,$center.Y)) { throw 'Could not move the pointer to the sidebar toggle.' }
+    [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
+    [BurnoutDesktop]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)
+    [void](Wait-For { Find-Name $After } $After)
+}
 function Save-Window([string]$Filename,[string]$Ready) {
     [void](Wait-For { Find-Name $Ready } $Ready)
     [void]$shell.AppActivate($app.Id)
@@ -122,10 +140,9 @@ try {
         Start-Sleep -Milliseconds 1200
     }
     Save-Window '02-projects.png' 'Projects'
-    Invoke-Control 'Collapse sidebar'
+    Click-SidebarToggle 'Collapse sidebar' 'Expand sidebar'
     Save-Window '05-collapsed.png' 'Expand sidebar'
-    Invoke-Control 'Expand sidebar'
-    [void](Wait-For { Find-Name 'Collapse sidebar' } 'expanded sidebar')
+    Click-SidebarToggle 'Expand sidebar' 'Collapse sidebar'
     Write-Host 'Verified sidebar collapse and expand in the Windows executable.'
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
