@@ -13,6 +13,12 @@ public static class BurnoutDesktop {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle,int mode);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr handle);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr handle);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr handle);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int w, int h, uint flags);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags,int dx,int dy,uint data,UIntPtr extra);
 }
 '@
 [void][BurnoutDesktop]::SetProcessDPIAware()
@@ -109,6 +115,44 @@ try {
     Save-Window '03-overview.png' 'Usage over time'
     Invoke-Control 'Settings'
     Save-Window '04-settings.png' 'Monitoring'
+    $handle = $app.MainWindowHandle
+    Invoke-Control 'Minimize'
+    [void](Wait-For { [BurnoutDesktop]::IsIconic($handle) } 'in-app minimize')
+    [void][BurnoutDesktop]::ShowWindow($handle,9)
+    [void](Wait-For { -not [BurnoutDesktop]::IsIconic($handle) } 'restored window')
+    [void][BurnoutDesktop]::SetWindowPos($handle,[IntPtr]::Zero,44,44,900,600,0x40)
+    Invoke-Control 'Maximize'
+    [void](Wait-For { [BurnoutDesktop]::IsZoomed($handle) } 'in-app maximize')
+    Invoke-Control 'Restore'
+    [void](Wait-For { -not [BurnoutDesktop]::IsZoomed($handle) } 'in-app restore')
+    Write-Host 'Verified Windows minimize, maximize, and restore from the in-app buttons.'
+
+    [void]$shell.AppActivate($app.Id)
+    [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $handle } 'foreground Burnout titlebar')
+    $from = [BurnoutDesktop+Bounds]::new()
+    if(-not [BurnoutDesktop]::GetWindowRect($handle,[ref]$from)) { throw 'Could not locate the Burnout drag region.' }
+    $x=$from.Left+130; $y=$from.Top+17
+    [void][BurnoutDesktop]::SetCursorPos($x,$y)
+    [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
+    try {
+        Start-Sleep -Milliseconds 200
+        [void][BurnoutDesktop]::SetCursorPos(($x+24),($y+15))
+        Start-Sleep -Milliseconds 200
+        [void][BurnoutDesktop]::SetCursorPos(($x+51),($y+32))
+        Start-Sleep -Milliseconds 200
+    } finally { [BurnoutDesktop]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero) }
+    [void](Wait-For {
+        $moved = [BurnoutDesktop+Bounds]::new()
+        [void][BurnoutDesktop]::GetWindowRect($handle,[ref]$moved)
+        ([Math]::Abs($moved.Left-$from.Left) -ge 12)
+    } 'movement from dragging the in-app titlebar')
+    Write-Host 'Verified Windows repositioning by dragging the in-app titlebar.'
+
+    Invoke-Control 'Close'
+    for($i=0;$i -lt 48 -and [BurnoutDesktop]::IsWindow($handle);$i++) { Start-Sleep -Milliseconds 250 }
+    if([BurnoutDesktop]::IsWindow($handle)){ throw 'The in-app close button did not close the window.' }
+    Write-Host 'Verified Windows close from the in-app button.'
+
 } finally {
     @('Actual Burnout Windows application window on a hosted runner.', 'Sample projects and telemetry only. Switzer is not installed on this runner.') | Set-Content (Join-Path $output 'capture-notes.txt')
     if(-not $app.HasExited) { Stop-Process -Id $app.Id }

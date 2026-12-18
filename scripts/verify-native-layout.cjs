@@ -12,12 +12,36 @@ const fs=require('node:fs/promises');
    const csp=config.app.security.csp.match(/style-src [^;]+/)[0]+" 'nonce-layout-proof'; "+(config.app.security.csp.match(/style-src-attr [^;]+/)?.[0]||'');
    await route.fulfill({response,body,headers:{...response.headers(),'content-type':'text/html; charset=utf-8','content-security-policy':csp}});
   });
-  await page.addInitScript(()=>{window.__TAURI_INTERNALS__={invoke:async()=>({setup:true,sourceAvailable:true,usage:{projects:{},pending:[]}})}});
+  let windowConfig=config.app.windows.find(w=>w.label==='main');
+  await page.addInitScript(()=>{
+    window.__windowActions=[];
+    let maximized=false;
+    window.__TAURI_INTERNALS__={invoke:async()=>({setup:true,sourceAvailable:true,usage:{projects:{},pending:[]}})};
+    window.__TAURI__={window:{getCurrentWindow:()=>({
+      isMaximized:async()=>maximized,
+      minimize:async()=>window.__windowActions.push('minimize'),
+      toggleMaximize:async()=>{maximized=!maximized;window.__windowActions.push(maximized?'maximize':'restore')},
+      close:async()=>window.__windowActions.push('close'),
+    })}};
+  });
   await page.goto('http://127.0.0.1:8394/ui/screens/02.html');
   const layout=await page.locator('.window-shell').evaluate(el=>({display:getComputedStyle(el).display,bar:el.previousElementSibling.getBoundingClientRect().height,sidebar:el.querySelector('aside').getBoundingClientRect().right,main:el.querySelector('main').getBoundingClientRect().left}));
   assert.equal(layout.display,'flex','CSP must permit the original window-shell style');
   assert.equal(layout.bar,0,'the real desktop window already has a title bar');
   assert.ok(layout.main>=layout.sidebar,'main content must sit to the right of the sidebar');
-  console.log('1040×736: native CSP allows sidebar layout and hides duplicate title bar');
+  const controls=page.locator('.burnout-titlebar');
+  assert.equal(await controls.count(),1,'one custom titlebar must be present');
+  assert.equal(windowConfig.decorations,false,'Windows titlebar must be disabled');
+  assert.ok(await controls.locator('[data-tauri-drag-region]').isVisible());
+  assert.equal(await controls.locator('[data-tauri-drag-region] button').count(),0);
+  await controls.getByRole('button',{name:'Minimize',exact:true}).click();
+  await controls.getByRole('button',{name:'Maximize',exact:true}).click();
+  await controls.getByRole('button',{name:'Restore',exact:true}).click();
+  await controls.getByRole('button',{name:'Close',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.__windowActions),['minimize','maximize','restore','close']);
+  const preview=await browser.newPage({viewport:{width:1040,height:736}});
+  await preview.goto('http://127.0.0.1:8394/ui/screens/02.html');
+  assert.equal(await preview.locator('.burnout-titlebar').isVisible(),false,'browser preview retains the original artwork');
+  console.log('1040×736: sidebar, custom controls, native dispatch, and browser preview passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

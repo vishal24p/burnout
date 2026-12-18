@@ -1,0 +1,37 @@
+.burnout-titlebar { display: none; }
+.burnout-native .burnout-titlebar {
+  height: 36px;
+  display: flex;
+  background: var(--ground);
+  color: var(--secondary);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.burnout-native body > div:has(+ .window-shell) { display: none !important; }
+.burnout-native .window-shell { height: calc(100dvh - 36px) !important; }
+.burnout-caption {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  padding-inline: 16px;
+  gap: 8px;
+  min-width: 0;
+}
+.burnout-caption > * { pointer-events: none; }
+.burnout-window-action {
+  height: 35px;
+  width: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.burnout-window-action:hover { background: var(--raised); color: var(--ink); }
+.burnout-window-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.burnout-window-action[data-window-action="close"]:hover { background: #c42b1c; color: white; }
+.burnout-window-action [data-restore],
+.burnout-window-action[data-maximized="true"] [data-maximize] { display: none; }
+.burnout-window-action[data-maximized="true"] [data-restore] { display: block; }

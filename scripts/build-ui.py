@@ -7,10 +7,17 @@ ui = root / 'ui'
 routes = json.loads((root / 'design/routes.json').read_text())
 (ui / 'screens').mkdir(parents=True, exist_ok=True)
 (ui / 'routes.js').write_text('window.burnoutRoutes=' + json.dumps(routes) + ';\n')
+titlebar = """<header class="burnout-titlebar" aria-label="Window controls">
+<div class="burnout-caption" data-tauri-drag-region><img src="../assets/burnout-logo.svg" alt="" width="14" height="14"><span class="meta">Burnout</span></div>
+<button type="button" class="burnout-window-action" data-window-action="minimize" aria-label="Minimize" title="Minimize"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor"/></svg></button>
+<button type="button" class="burnout-window-action" data-window-action="maximize" aria-label="Maximize" title="Maximize"><svg data-maximize width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" fill="none" stroke="currentColor"/></svg><svg data-restore width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 4V2h6v6H8M2 4h6v6H2z" fill="none" stroke="currentColor"/></svg></button>
+<button type="button" class="burnout-window-action" data-window-action="close" aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8m0-8-8 8" stroke="currentColor"/></svg></button>
+</header>"""
 for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()
     text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><link rel="icon" href="../assets/burnout-logo.svg"><script src="../routes.js"></script><script src="../app.js"></script>', 1)
-    text = text.replace('</head>', '<style>.burnout-native body > div:has(+ .window-shell){display:none!important}.burnout-native .window-shell{height:100dvh!important}</style></head>', 1)
+    text = text.replace('</head>', '<link rel="stylesheet" href="../titlebar.css"></head>', 1)
+    text = re.sub(r'<body\b[^>]*>', lambda match: match[0] + titlebar, text, count=1)
     text = re.sub(r'<svg\b(?=[^>]*aria-label="burnout logo")[^>]*>.*?</svg>',
                   '<img src="../assets/burnout-logo.svg" alt="Burnout logo" width="36" height="36" style="display:block;flex:none">',
                   text, flags=re.DOTALL|re.IGNORECASE)
