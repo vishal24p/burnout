@@ -35,6 +35,7 @@
   const get = () => snapshot ||= invoke("snapshot");
   let lastData;
   let refreshRender;
+  let projectTemplate;
   const projectRows = data => Object.entries(data.usage.projects).map(([path, sessions]) => ({
     name: basename(path), path, id: path,
     sessions: sessions.filter(s=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s.timestamp)).map(s => ({
@@ -134,42 +135,37 @@
       window.addEventListener("pagehide",()=>{clearInterval(timer);refreshRender=null},{once:true});
     },
     directory(projects, visible, sum, allrows, tok) {
-      const content = document.querySelector("#content");
+      const list = document.querySelector("#content > .project-list");
+      projectTemplate ||= list.querySelector("a.project-row").cloneNode(true);
+      const empty = list.querySelector("#project-empty");
       const query = document.querySelector("#search-projects")?.value.toLowerCase() || "";
-      const pending = get();
-      const list = el("div","project-list");
-      const head = el("div","project-row head");
-      ["Project","Sessions","Tokens","Est. credits",""].forEach(s=>head.append(el("span",null,s)));
-      list.append(head);
+      const rows = [];
       for (const p of projects.filter(p=>(p.name+" "+p.path).toLowerCase().includes(query))) {
         const sessions = visible(p);
-        const row = el("a","project-row");
+        const row = projectTemplate.cloneNode(true);
+        row.removeAttribute("data-doop-on");
+        row.removeAttribute("data-doop-action");
         row.href = "03.html?project="+encodeURIComponent(p.path);
-        const originalFolder = document.querySelector(".project-row .folder");
-        const identity = el("div");
-        identity.style.cssText = "display:flex;align-items:center;gap:12px;min-width:0";
-        const label = el("div");
-        label.style.minWidth = "0";
-        label.append(el("span","primary",p.name),el("span","meta",p.path));
-        if (originalFolder) identity.append(originalFolder.cloneNode(true));
-        identity.append(label);
-        row.append(identity,el("span","mono",sessions.length),el("span","mono",tok(sum(allrows(sessions))[0])),el("span","mono","—"),el("span","meta","›"));
-        list.append(row);
+        row.title = p.path;
+        row.querySelector(".primary").textContent = p.name;
+        row.querySelector(".meta").textContent = p.path;
+        row.querySelector('[data-val="sessions"]').textContent = sessions.length;
+        row.querySelector('[data-val="tokens"]').textContent = tok(sum(allrows(sessions))[0]);
+        row.querySelector('[data-val="credits"]').textContent = "—";
+        rows.push(row);
       }
-      if (list.childElementCount===1) list.append(el("div","empty-state",query?"No matching projects":"No approved projects yet"));
-      content.replaceChildren(list);
-      pending.then(data=>{
-        if (!list.isConnected) return;
-        for(const path of data.usage.pending) {
-          if (query && !path.toLowerCase().includes(query)) continue;
-          const row=el("div","panel row");
-          row.append(el("div","primary",basename(path)));
-          const review=el("button","control","Review monitoring");
-          review.onclick=()=>approval(path);
-          row.append(review);
-          content.append(row);
-        }
-      }).catch(fail);
+      for (const path of lastData.usage.pending) {
+        if (query && !path.toLowerCase().includes(query)) continue;
+        const row = el("div","panel row");
+        row.append(el("div","primary",basename(path)));
+        const review = el("button","control","Review monitoring");
+        review.onclick = () => approval(path);
+        row.append(review);
+        rows.push(row);
+      }
+      empty.textContent = query ? "No matching projects" : "No approved projects yet";
+      empty.hidden = rows.length !== 0;
+      list.replaceChildren(...rows, empty);
     }
   };
 
@@ -376,14 +372,32 @@
       if (!s) return;
       if (page==="06" && s.paused) { route("23"); return; }
       for(const b of document.querySelectorAll(".toggle")) { b.setAttribute("aria-checked","false"); b.disabled=true; b.title="Not available in this build"; }
-      const source = document.querySelector("#settings-data-sources");
+      const source = document.querySelector(".settings-layout .source-setting");
       if (source) {
-        const note=el("p","section-note",s.sourceAvailable?"Reading the selected Codex session folder locally.":"Codex session folder not available.");
-        const choose=el("button","control","Choose Codex folder");
+        source.querySelector("p").textContent = s.sourceAvailable
+          ? "Connected to local session files"
+          : "Session folder cannot be read.";
+        const controls = el("div","burnout-source-controls");
+        const choose = el("button","control","Choose folder");
         choose.addEventListener("click",async()=>{ if(await action("choose")) location.reload(); });
-        source.replaceChildren(el("h2",null,"Data sources"),note,choose);
+        if (!s.sourceAvailable) controls.append(el("span","meta burnout-source-unavailable","Unavailable"));
+        controls.append(choose);
+        if (!s.sourceAvailable) {
+          const retry = el("button","control","Retry");
+          retry.onclick = () => location.reload();
+          controls.append(retry);
+        }
+        source.replaceChildren(source.firstElementChild, controls);
       }
-      document.querySelector("#open-local-folder")?.addEventListener("click",event=>{event.stopImmediatePropagation();action("open");},true);
+      const open = document.querySelector("#open-local-folder");
+      if (open) {
+        const details = open.closest(".setting")?.firstElementChild;
+        if (details) {
+          details.querySelector("span").textContent = "Local storage";
+          details.querySelector("p").textContent = "Stored on this device";
+        }
+        open.addEventListener("click",event=>{event.stopImmediatePropagation();action("open");},true);
+      }
     }
   });
 })();

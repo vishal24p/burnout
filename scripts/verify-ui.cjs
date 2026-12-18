@@ -36,7 +36,7 @@ const origin=process.env.BURNOUT_FIXTURE_URL || 'http://127.0.0.1:8394';
       window.__TAURI_INTERNALS__={invoke:async (cmd,args)=>{
         const path='C:/fixture/My Project', allowed=localStorage.getItem('approved')==='1';
         if(cmd==='change'&&args.op==='approve'){localStorage.setItem('approved','1');return null}
-        return {setup:true,sourceAvailable:true,usage:{pending:allowed?[]:[path],projects:allowed?{[path]:[
+        return {setup:true,sourceAvailable:!location.search.includes('missing'),usage:{pending:allowed?[]:[path],projects:allowed?{[path]:[
           {id:'test-1234',timestamp:new Date().toISOString(),usage:[{model:'fixture-model',effort:'high',tokens:19240}],partial:false},
         ]}:{}}};
       }};
@@ -44,13 +44,45 @@ const origin=process.env.BURNOUT_FIXTURE_URL || 'http://127.0.0.1:8394';
     await live.goto(origin+'/ui/screens/02.html',{waitUntil:'domcontentloaded'});
     await live.getByRole('button',{name:'Review monitoring'}).click();
     await live.locator('#approval-approve').click();
-    await live.getByRole('link',{name:/My Project/}).click();
+    const projectRow = live.getByRole('link',{name:/My Project/});
+    await projectRow.waitFor();
+    for (const width of [1534, 820]) {
+      await live.setViewportSize({width,height:800});
+      const metrics = await projectRow.evaluate(row => {
+        const main = row.closest('main');
+        const head = main.querySelector('#content > .project-row.head');
+        return {
+          columns: row.children.length, headers: head?.children.length,
+          aligned: head && [...row.children].slice(1).every((cell,i) =>
+            Math.abs(cell.getBoundingClientRect().right - head.children[i+1].getBoundingClientRect().right) < 1),
+          singleLine: [...row.children].every(cell => Math.abs(cell.getBoundingClientRect().top + cell.clientHeight/2 - (row.getBoundingClientRect().top + row.clientHeight/2)) < 2),
+          height: row.clientHeight,
+        };
+      });
+      assert.deepEqual(metrics,{columns:4,headers:4,aligned:true,singleLine:true,height:60},'live Project rows use the four aligned columns of the Doop reference');
+    }
+    await live.getByRole('searchbox',{name:/search projects/i}).fill('not-matching');
+    await live.getByText('No matching projects',{exact:true}).waitFor();
+    assert.equal(await projectRow.count(),0);
+    await live.getByRole('searchbox',{name:/search projects/i}).fill('');
+    await projectRow.click();
     await live.waitForURL(/03\.html\?project=/);
     await live.locator(".fold-model").filter({hasText:"fixture-model"}).waitFor();
     assert.equal(await live.getByText('Improve extraction pipeline',{exact:true}).count(),0);
     await live.getByRole('link',{name:'Overview'}).click();
     await live.getByText('Account allowance is not available from this local index.').waitFor();
     assert.equal(await live.getByText('5-hour window',{exact:true}).count(),0);
+    for (const missing of [false,true]){
+      await live.goto(origin+'/ui/screens/06.html'+(missing?'?missing':''));
+      const section = live.getByRole('region',{name:'Data sources'});
+      const row = section.locator('.panel > .setting');
+      const choose = row.getByRole('button',{name:'Choose folder',exact:true});
+      await choose.waitFor({timeout:3000});
+      assert.equal(await row.getByText('Windows Codex',{exact:true}).isVisible(),true);
+      assert.equal(await row.getByText('Unavailable',{exact:true}).isVisible(),missing);
+      assert.equal(await row.getByRole('button',{name:'Retry',exact:true}).isVisible(),missing);
+      assert.equal(await live.getByText(/SQLite/).count(),0,'do not claim a database that is not used');
+    }
     assert.deepEqual(errors,[]);
     console.log('Live UI with test IPC: approval, real project data, and unknown allowance passed.');
   } finally {await browser.close();}

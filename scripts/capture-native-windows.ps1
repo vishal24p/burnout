@@ -76,7 +76,9 @@ function Wait-For([scriptblock]$Probe,[string]$Label) {
 }
 function Find-Name([string]$Name,[Windows.Automation.ControlType]$ControlType) {
     try {
-        $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+        $handle = $app.MainWindowHandle
+        if ($handle -eq [IntPtr]::Zero) { return }
+        $root = [Windows.Automation.AutomationElement]::FromHandle($handle)
         $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Name)
         $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)
         foreach($el in $found) {

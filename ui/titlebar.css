@@ -204,3 +204,18 @@ html.burnout-native, html.burnout-native body {
 .burnout-name-status { grid-column: 1 / -1; }
 .burnout-name-status:empty { display: none; }
 .burnout-name-status[role="alert"] { color: var(--theme-error, var(--ink)); }
+
+.burnout-native .project-list a.project-row .primary,
+.burnout-native .project-list a.project-row .meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.burnout-source-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.burnout-source-unavailable { color: var(--theme-error, var(--ink)); }
