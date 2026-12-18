@@ -218,9 +218,8 @@
       });
       sync();
     }
-    for (const link of document.querySelectorAll("#burnout-navigation a[aria-label]")) {
-      link.title = link.getAttribute("aria-label");
-    }
+    const theme = document.querySelector(".sidebar-theme-wrap");
+    if (theme) document.querySelector(".burnout-theme")?.append(theme);
     const label = document.querySelector(".burnout-version");
     const app = window.__TAURI__?.app;
     if (!label || !app) return;

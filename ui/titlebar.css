@@ -69,32 +69,48 @@
   padding-inline: 12.5px !important;
 }
 .burnout-collapsed #burnout-navigation > div:first-child { justify-content: center; }
-.burnout-collapsed #burnout-navigation > div:first-child img[alt="Burnout logo"] {
-  width: 32px;
-  height: 32px;
-}
-.burnout-collapsed #burnout-navigation a.nav > span,
-.burnout-collapsed #burnout-navigation .sidebar-theme-label,
-.burnout-collapsed #burnout-navigation .sidebar-theme-value { display: none; }
+.burnout-collapsed #burnout-navigation a.nav > span { display: none; }
 .burnout-native.burnout-collapsed #burnout-navigation .nav {
+  position: relative;
   justify-content: center;
   padding-inline: 0;
 }
-.burnout-collapsed #burnout-navigation .sidebar-theme-menu {
+.burnout-collapsed #burnout-navigation a.nav:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
   left: calc(100% + 8px);
-  right: auto;
-  bottom: 0;
-  min-width: 150px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+  color: var(--ground);
+  background: var(--ink);
+  pointer-events: none;
+  z-index: 5;
 }
-.burnout-caption {
+.burnout-caption { flex: 1; min-width: 0; }
+.burnout-native .burnout-titlebar { z-index: 30; }
+.burnout-native .burnout-theme {
   display: flex;
-  flex: 1;
   align-items: center;
-  padding-inline: 0 16px;
-  gap: 8px;
-  min-width: 0;
+  padding-right: 8px;
 }
-.burnout-caption > * { pointer-events: none; }
+.burnout-native .burnout-theme .sidebar-theme {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.burnout-native .burnout-theme .sidebar-theme-label,
+.burnout-native .burnout-theme .sidebar-theme-value,
+.burnout-native .burnout-theme .sidebar-theme-icon svg:not(.theme-light) { display: none; }
+.burnout-native .burnout-theme .sidebar-theme-icon svg.theme-light { display: block; }
+.burnout-native .burnout-theme .sidebar-theme-menu {
+  inset: calc(100% + 8px) 0 auto auto;
+  width: 160px;
+}
+.burnout-native .burnout-theme .theme-option { min-height: 36px; justify-content: flex-start; }
+.burnout-native .burnout-theme .theme-check { order: -1; margin: 0; }
+.burnout-window-action [data-restore] { transform: scaleX(-1); }
 .burnout-window-action {
   height: 100%;
   width: 46px;

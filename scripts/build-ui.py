@@ -7,13 +7,29 @@ ui = root / 'ui'
 routes = json.loads((root / 'design/routes.json').read_text())
 (ui / 'screens').mkdir(parents=True, exist_ok=True)
 (ui / 'routes.js').write_text('window.burnoutRoutes=' + json.dumps(routes) + ';\n')
-titlebar = """<header class="burnout-titlebar" aria-label="Window controls">
-<button type="button" class="burnout-sidebar-toggle" aria-label="Collapse sidebar" aria-controls="burnout-navigation" aria-expanded="true" title="Collapse sidebar"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14"/></svg></button>
-<div class="burnout-caption" data-tauri-drag-region><img src="../assets/burnout-logo.svg" alt="" width="22" height="22"><span class="meta">Burnout</span><span class="meta burnout-version" title="Running app version" hidden></span></div>
-<button type="button" class="burnout-window-action" data-window-action="minimize" aria-label="Minimize" title="Minimize"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5h10" stroke="currentColor" stroke-width="1.5"/></svg></button>
-<button type="button" class="burnout-window-action" data-window-action="maximize" aria-label="Maximize" title="Maximize"><svg data-maximize width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" fill="none" stroke="currentColor"/></svg><svg data-restore width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5v-3h8v8h-3m-8-5h8v8h-8z" fill="none" stroke="currentColor"/></svg></button>
-<button type="button" class="burnout-window-action" data-window-action="close" aria-label="Close" title="Close"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor"/></svg></button>
-</header>"""
+def icon(name, size=20, attrs=''):
+    return (f'<svg {attrs} width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+            f'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            f'<use href="../assets/lucide.svg#{name}"/></svg>')
+
+def window_action(action, label, artwork):
+    return (f'<button type="button" class="burnout-window-action" data-window-action="{action}" '
+            f'aria-label="{label}" title="{label}">{artwork}</button>')
+
+titlebar = (
+    '<header class="burnout-titlebar" aria-label="Window controls">'
+    '<button type="button" class="burnout-sidebar-toggle" aria-label="Collapse sidebar" '
+    'aria-controls="burnout-navigation" aria-expanded="true" title="Collapse sidebar">'
+    + icon('panel-left') + '</button>'
+    '<div class="burnout-caption" data-tauri-drag-region></div><div class="burnout-theme"></div>'
+    + window_action('minimize', 'Minimize', icon('minus', 16))
+    + window_action('maximize', 'Maximize', icon('square', 14, 'data-maximize') + icon('copy', 14, 'data-restore'))
+    + window_action('close', 'Close', icon('x', 16))
+    + '</header>'
+)
+theme_controller = re.search(r'<script id="sidebar-theme-menu-controller">.*?</script>',
+                             (root / 'design/06.html').read_text(), re.DOTALL)[0]
+
 for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()
     text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><link rel="icon" href="../assets/burnout-logo.svg"><script src="../routes.js"></script><script src="../app.js"></script>', 1)
@@ -23,6 +39,22 @@ for number in routes.values():
     text = re.sub(r'<svg\b(?=[^>]*aria-label="burnout logo")[^>]*>.*?</svg>',
                   '<img src="../assets/burnout-logo.svg" alt="Burnout logo" width="36" height="36" style="display:block;flex:none">',
                   text, flags=re.DOTALL|re.IGNORECASE)
+    for label, name in {'Overview': 'layout-grid', 'Projects': 'folder', 'Settings': 'settings'}.items():
+        text = re.sub(r'(<a\b[^>]*aria-label="' + label + r'"[^>]*>)<svg\b[^>]*>.*?</svg>',
+                      lambda m: m[1] + icon(name), text, count=1, flags=re.DOTALL)
+    for cls, name in {'theme-dark': 'moon', 'theme-light': 'sun', 'theme-system': 'monitor',
+                      'theme-check': 'check'}.items():
+        text = re.sub(r'<svg class="' + cls + r'"[^>]*>.*?</svg>',
+                      lambda m: icon(name, 16 if cls == 'theme-check' else 20, f'class="{cls}"'),
+                      text, flags=re.DOTALL)
+    for label, name in {'Light': 'sun', 'Dark': 'moon', 'System': 'monitor'}.items():
+        text = re.sub(r'(data-theme-option="' + label + r'"[^>]*>)<svg\b[^>]*>.*?</svg>',
+                      lambda m: m[1] + icon(name, 16, 'class="theme-option-icon"'),
+                      text, count=1, flags=re.DOTALL)
+    if 'id="sidebar-theme-menu-controller"' not in text:
+        text = text.replace('</body>', theme_controller + '</body>', 1)
+    if number == routes['In-frBcgdR']:
+        text = text.replace('<h1>Settings</h1>', '<h1>Settings</h1><p class="meta burnout-version" hidden></p>', 1)
     text = re.sub(r'<link[^>]+fonts\.googleapis\.com[^>]*>', '<link rel="stylesheet" href="../fonts/geist.css">', text)
     text = re.sub(r'<link[^>]+api\.fontshare\.com[^>]*>', '<script>window.burnout.loadSwitzer()</script>', text)
     if number in {'01', '02', '03', '04', '05', '07', '08', '09', '10'}:

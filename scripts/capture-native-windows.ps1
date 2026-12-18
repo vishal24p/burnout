@@ -8,6 +8,7 @@ using System;
 using System.Runtime.InteropServices;
 public static class BurnoutDesktop {
   [StructLayout(LayoutKind.Sequential)] public struct Point { public int X,Y; }
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool GetClientRect(IntPtr handle, out Bounds bounds);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr handle);
   [DllImport("user32.dll", SetLastError=true)] public static extern bool ClientToScreen(IntPtr handle, ref Point point);
   [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left,Top,Right,Bottom; }
@@ -79,19 +80,27 @@ function Invoke-Control([string]$Name) {
     }
     $pattern.Invoke()
 }
-function Click-SidebarToggle([string]$Before,[string]$After) {
-    [void](Wait-For { Find-Name $Before } $Before)
+function Click-ClientPoint([double]$X,[double]$Y,[switch]$FromRight) {
     $handle = $app.MainWindowHandle
-    if ([BurnoutDesktop]::GetForegroundWindow() -ne $handle) { throw 'Burnout must be focused to click the sidebar toggle.' }
+    if ([BurnoutDesktop]::GetForegroundWindow() -ne $handle) { throw 'Burnout must be focused for native input.' }
     $scale = [BurnoutDesktop]::GetDpiForWindow($handle) / 96.0
     if ($scale -le 0) { throw 'Could not read the Burnout window DPI.' }
     $center = [BurnoutDesktop+Point]::new()
-    $center.X = [int][Math]::Round(30.5 * $scale)
-    $center.Y = [int][Math]::Round(24.5 * $scale)
-    if (-not [BurnoutDesktop]::ClientToScreen($handle,[ref]$center)) { throw 'Could not locate the sidebar toggle.' }
-    if (-not [BurnoutDesktop]::SetCursorPos($center.X,$center.Y)) { throw 'Could not move the pointer to the sidebar toggle.' }
+    $center.X = [int][Math]::Round($X * $scale)
+    $center.Y = [int][Math]::Round($Y * $scale)
+    if ($FromRight) {
+        $client = [BurnoutDesktop+Bounds]::new()
+        if (-not [BurnoutDesktop]::GetClientRect($handle,[ref]$client)) { throw 'Could not read the Burnout client bounds.' }
+        $center.X = $client.Right - $center.X
+    }
+    if (-not [BurnoutDesktop]::ClientToScreen($handle,[ref]$center)) { throw 'Could not locate the native control.' }
+    if (-not [BurnoutDesktop]::SetCursorPos($center.X,$center.Y)) { throw 'Could not move the pointer to the native control.' }
     [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
     [BurnoutDesktop]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)
+}
+function Click-SidebarToggle([string]$Before,[string]$After) {
+    [void](Wait-For { Find-Name $Before } $Before)
+    Click-ClientPoint 30.5 24.5
     [void](Wait-For { Find-Name $After } $After)
 }
 function Save-Window([string]$Filename,[string]$Ready) {
@@ -130,8 +139,7 @@ try {
     $fileInfo = (Get-Item (Resolve-Path $Exe).Path).VersionInfo
     $embeddedVersion = "$($fileInfo.ProductMajorPart).$($fileInfo.ProductMinorPart).$($fileInfo.ProductBuildPart)"
     if ($embeddedVersion -ne $declaredVersion) { throw "Executable reports $embeddedVersion, expected $declaredVersion." }
-    [void](Wait-For { Find-Name "v$declaredVersion" } 'embedded version in the title bar')
-    Write-Host "Verified that the Windows executable and visible title bar both report v$declaredVersion."
+    if (Find-Name "v$declaredVersion") { throw "Version label is still visible outside Settings." }
     Save-Window '01-first-launch.png' 'Set up Burnout'
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
@@ -140,6 +148,10 @@ try {
         Start-Sleep -Milliseconds 1200
     }
     Save-Window '02-projects.png' 'Projects'
+    Click-ClientPoint 160 24.5 -FromRight
+    Save-Window '06-theme-menu.png' 'Choose theme'
+    Click-ClientPoint 160 24.5 -FromRight
+    Write-Host 'Verified the appearance menu opens from the top toolbar.'
     Click-SidebarToggle 'Collapse sidebar' 'Expand sidebar'
     Save-Window '05-collapsed.png' 'Expand sidebar'
     Click-SidebarToggle 'Expand sidebar' 'Collapse sidebar'
@@ -147,6 +159,8 @@ try {
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
     Invoke-Control 'Settings'
+    [void](Wait-For { Find-Name "v$declaredVersion" } 'version in Settings')
+    Write-Host "Verified that the Windows executable and Settings both report v$declaredVersion."
     Save-Window '04-settings.png' 'Monitoring'
     $handle = $app.MainWindowHandle
     # The captures start maximized. Restoring a minimized maximized window
