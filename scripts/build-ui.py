@@ -37,6 +37,15 @@ titlebar = (
     '<a class="burnout-account-settings" href="06.html">' + icon('settings', 16) + 'Settings</a>'
     '</section>'
     '<div class="burnout-caption" data-tauri-drag-region></div><div class="burnout-theme"></div>'
+    '<button type="button" class="burnout-notifications-button" popovertarget="burnout-notifications" '
+    'aria-label="Notifications" title="Notifications">' + icon('bell') + '</button>'
+    '<section id="burnout-notifications" popover aria-label="Notifications">'
+    '<h2>Notifications</h2><div class="burnout-notifications-center">'
+    '<div class="burnout-notifications-symbol">' + icon('bell', 34) + '</div>'
+    '<div aria-live="polite"><strong class="burnout-notice-summary">You&#39;re all caught up!</strong>'
+    '<p class="burnout-notice-detail">Project approvals will appear here when they need your attention.</p></div>'
+    '<a class="burnout-notice-projects" href="02.html" hidden>Review projects</a>'
+    '</div></section>'
     + window_action('minimize', 'Minimize', icon('minus', 16))
     + window_action('maximize', 'Maximize', icon('square', 14, 'data-maximize') + icon('copy', 14, 'data-restore'))
     + window_action('close', 'Close', icon('x', 16))

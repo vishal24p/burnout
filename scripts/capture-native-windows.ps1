@@ -203,9 +203,12 @@ try {
         Start-Sleep -Milliseconds 1200
     }
     Save-Window '02-projects.png' 'Projects'
-    Click-ClientPoint 160 24.5 -FromRight
+    Click-ClientPoint 156 24.5 -FromRight
+    Save-Window '08-notifications.png' "You're all caught up!"
+    Click-ClientPoint 156 24.5 -FromRight
+    Click-ClientPoint 196 24.5 -FromRight
     Save-Window '06-theme-menu.png' 'Choose theme'
-    Click-ClientPoint 160 24.5 -FromRight
+    Click-ClientPoint 196 24.5 -FromRight
     Write-Host 'Verified the appearance menu opens from the top toolbar.'
     Click-SidebarToggle 'Collapse sidebar' 'Expand sidebar'
     Save-Window '05-collapsed.png' 'Expand sidebar'

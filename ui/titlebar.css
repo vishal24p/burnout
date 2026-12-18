@@ -262,3 +262,74 @@ html.burnout-native, html.burnout-native body {
   .burnout-native .page-head { flex-wrap: wrap; gap: 12px; }
   .burnout-native .page-head .filters { flex-wrap: wrap; }
 }
+
+.burnout-notifications-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: auto 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.burnout-notifications-button:is(:hover, :focus-visible),
+.burnout-titlebar:has(#burnout-notifications:popover-open) .burnout-notifications-button {
+  background: var(--theme-hover, var(--raised));
+}
+#burnout-notifications {
+  position: fixed;
+  box-sizing: border-box;
+  inset: 49px min(138px, 18vw) auto auto;
+  width: min(512px, calc(100vw - min(138px, 18vw) - 12px));
+  height: min(520px, calc(100dvh - 61px));
+  margin: 0;
+  padding: 20px;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px #0004;
+}
+#burnout-notifications:popover-open { display: flex; flex-direction: column; }
+#burnout-notifications h2 { margin: 0; font-size: 16px; line-height: 24px; }
+.burnout-notifications-center {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-block: 12px;
+}
+.burnout-notifications-symbol {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: var(--raised);
+  color: var(--secondary);
+}
+.burnout-notice-summary { font-size: 16px; font-weight: 600; }
+.burnout-notice-detail {
+  max-width: 32ch;
+  margin: 6px 0 0;
+  color: var(--secondary);
+  line-height: 1.45;
+}
+.burnout-notice-projects {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.burnout-notice-projects:hover { background: var(--raised); }

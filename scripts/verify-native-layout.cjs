@@ -25,7 +25,7 @@ const fs=require('node:fs/promises');
         }
         return localStorage.getItem('test.profile');
       }
-      return {setup:localStorage.getItem('test.setup')==='true',sourceAvailable:true,usage:{projects:{},pending:[]}};
+      return {setup:localStorage.getItem('test.setup')==='true',sourceAvailable:true,usage:{projects:{},pending:localStorage.getItem('test.pending')==='1'?['C:/fixture/Pending']:[]}};
     }};
     window.__TAURI__={app:{getVersion:async()=>'9.8.7'},window:{getCurrentWindow:()=>({
       isMaximized:async()=>maximized,
@@ -126,6 +126,25 @@ const fs=require('node:fs/promises');
   await page.keyboard.press('Escape');
   assert.equal(await profile.isVisible(),false);
   const theme=controls.getByRole('button',{name:/Theme:/});
+  const bell=controls.getByRole('button',{name:'Notifications',exact:true});
+  const notifications=page.getByRole('region',{name:'Notifications',exact:true});
+  assert.ok((await bounds(bell)).x>(await bounds(theme)).x);
+  assert.ok((await bounds(bell)).x<(await bounds(controls.getByRole('button',{name:'Minimize',exact:true}))).x);
+  await bell.press('Enter');
+  await notifications.getByText("You're all caught up!",{exact:true}).waitFor();
+  assert.equal(await notifications.getByRole('link',{name:'Review projects',exact:true}).isVisible(),false);
+  assert.ok((await bounds(notifications)).y>=(await bounds(controls)).height);
+  await page.keyboard.press('Escape');
+  assert.equal(await notifications.isVisible(),false);
+  await page.evaluate(()=>localStorage.setItem('test.pending','1'));
+  await bell.click();
+  await notifications.getByText('1 project needs approval',{exact:true}).waitFor();
+  await notifications.getByRole('link',{name:'Review projects',exact:true}).waitFor();
+  await account.click();
+  assert.equal(await notifications.isVisible(),false);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>localStorage.removeItem('test.pending'));
+
   await theme.press('Enter');
   const menu=controls.getByRole('menu',{name:'Choose theme'});
   await menu.waitFor();
@@ -191,6 +210,12 @@ const fs=require('node:fs/promises');
   await page.setViewportSize({width:820,height:480});
   await page.goto('http://127.0.0.1:8394/ui/screens/06.html');
   await main.getByText('v9.8.7',{exact:true}).waitFor();
+  await bell.click();
+  await notifications.getByText("You're all caught up!",{exact:true}).waitFor();
+  const compactPanel=await bounds(notifications);
+  assert.ok(compactPanel.x>=0 && compactPanel.y+compactPanel.height<=480);
+  await page.keyboard.press('Escape');
+
   await page.mouse.move(450,310);
   await page.mouse.wheel(0,1600);
   await page.waitForFunction(()=>document.querySelector('.window-shell > main').scrollTop>0);
