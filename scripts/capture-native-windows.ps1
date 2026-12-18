@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 public static class BurnoutDesktop {
   [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left,Top,Right,Bottom; }
   [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr handle, out Bounds bounds);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr handle, int attribute, out Bounds bounds, int size);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle,int mode);
@@ -83,7 +84,11 @@ function Save-Window([string]$Filename,[string]$Ready) {
     Start-Sleep -Milliseconds 300
     if ([BurnoutDesktop]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Burnout is no longer the foreground window.' }
     $bounds = [BurnoutDesktop+Bounds]::new()
-    if(-not [BurnoutDesktop]::GetWindowRect($app.MainWindowHandle,[ref]$bounds)) { throw 'Could not find window bounds.' }
+    # Extended frame bounds exclude the invisible Windows resize margins.
+    $frameSize = [Runtime.InteropServices.Marshal]::SizeOf([type][BurnoutDesktop+Bounds])
+    if ([BurnoutDesktop]::DwmGetWindowAttribute($app.MainWindowHandle,9,[ref]$bounds,$frameSize) -ne 0) {
+        if(-not [BurnoutDesktop]::GetWindowRect($app.MainWindowHandle,[ref]$bounds)) { throw 'Could not find window bounds.' }
+    }
     $w = $bounds.Right-$bounds.Left; $h = $bounds.Bottom-$bounds.Top
     if($w -lt 820 -or $h -lt 480) { throw "Unexpected native bounds: ${w}x${h}" }
     $bitmap = [Drawing.Bitmap]::new($w,$h)

@@ -27,6 +27,11 @@ const fs=require('node:fs/promises');
   await page.goto('http://127.0.0.1:8394/ui/screens/02.html');
   const layout=await page.locator('.window-shell').evaluate(el=>({display:getComputedStyle(el).display,bar:el.previousElementSibling.getBoundingClientRect().height,sidebar:el.querySelector('aside').getBoundingClientRect().right,main:el.querySelector('main').getBoundingClientRect().left}));
   assert.equal(layout.display,'flex','CSP must permit the original window-shell style');
+  const outer = await page.locator('.window-shell').evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.paddingTop,css.paddingLeft,css.paddingRight,css.paddingBottom,css.gap];
+  });
+  assert.deepEqual(outer,['8px','0px','0px','0px','8px'],'desktop keeps the top and panel gaps but no outer side or bottom padding');
   assert.equal(layout.bar,0,'the real desktop window already has a title bar');
   assert.ok(layout.main>=layout.sidebar,'main content must sit to the right of the sidebar');
   const controls=page.locator('.burnout-titlebar');
@@ -41,6 +46,7 @@ const fs=require('node:fs/promises');
   assert.deepEqual(await page.evaluate(()=>window.__windowActions),['minimize','maximize','restore','close']);
   const preview=await browser.newPage({viewport:{width:1040,height:736}});
   await preview.goto('http://127.0.0.1:8394/ui/screens/02.html');
+  assert.equal(await preview.locator('.window-shell').evaluate(el=>getComputedStyle(el).paddingLeft),'8px');
   assert.equal(await preview.locator('.burnout-titlebar').isVisible(),false,'browser preview retains the original artwork');
   console.log('1040×736: sidebar, custom controls, native dispatch, and browser preview passed');
  }finally{await browser.close()}

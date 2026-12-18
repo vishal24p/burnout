@@ -8,7 +8,11 @@
   user-select: none;
 }
 .burnout-native body > div:has(+ .window-shell) { display: none !important; }
-.burnout-native .window-shell { height: calc(100dvh - 36px) !important; }
+.burnout-native .window-shell {
+  height: calc(100dvh - 36px) !important;
+  padding-inline: 0 !important;
+  padding-bottom: 0 !important;
+}
 .burnout-caption {
   display: flex;
   flex: 1;
