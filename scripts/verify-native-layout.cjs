@@ -17,7 +17,7 @@ const fs=require('node:fs/promises');
     window.__windowActions=[];
     let maximized=false;
     window.__TAURI_INTERNALS__={invoke:async()=>({setup:true,sourceAvailable:true,usage:{projects:{},pending:[]}})};
-    window.__TAURI__={window:{getCurrentWindow:()=>({
+    window.__TAURI__={app:{getVersion:async()=>'9.8.7'},window:{getCurrentWindow:()=>({
       isMaximized:async()=>maximized,
       minimize:async()=>window.__windowActions.push('minimize'),
       toggleMaximize:async()=>{maximized=!maximized;window.__windowActions.push(maximized?'maximize':'restore')},
@@ -36,6 +36,7 @@ const fs=require('node:fs/promises');
   assert.ok(layout.main>=layout.sidebar,'main content must sit to the right of the sidebar');
   const controls=page.locator('.burnout-titlebar');
   assert.equal(await controls.count(),1,'one custom titlebar must be present');
+  await controls.getByText('v9.8.7',{exact:true}).waitFor({timeout:2500});
   assert.equal(windowConfig.decorations,false,'Windows titlebar must be disabled');
   assert.ok(await controls.locator('[data-tauri-drag-region]').isVisible());
   assert.equal(await controls.locator('[data-tauri-drag-region] button').count(),0);
@@ -47,6 +48,7 @@ const fs=require('node:fs/promises');
   const preview=await browser.newPage({viewport:{width:1040,height:736}});
   await preview.goto('http://127.0.0.1:8394/ui/screens/02.html');
   assert.equal(await preview.locator('.window-shell').evaluate(el=>getComputedStyle(el).paddingLeft),'8px');
+  assert.equal(await preview.getByText('v9.8.7',{exact:true}).count(),0);
   assert.equal(await preview.locator('.burnout-titlebar').isVisible(),false,'browser preview retains the original artwork');
   console.log('1040×736: sidebar, custom controls, native dispatch, and browser preview passed');
  }finally{await browser.close()}

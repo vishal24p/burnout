@@ -3,6 +3,7 @@
   "description": "Burnout window controls for the main local webview",
   "windows": ["main"],
   "permissions": [
+    "core:app:allow-version",
     "core:window:allow-minimize",
     "core:window:allow-close",
     "core:window:allow-toggle-maximize",

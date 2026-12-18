@@ -193,7 +193,17 @@
     });
     syncMaximize().catch(console.error);
   }
-  document.addEventListener("DOMContentLoaded", wireWindowControls);
+  document.addEventListener("DOMContentLoaded", () => {
+    wireWindowControls();
+    if (!desktop) return;
+    const label = document.querySelector(".burnout-version");
+    const app = window.__TAURI__?.app;
+    if (!label || !app) return;
+    app.getVersion().then(version => {
+      label.textContent = "v" + version;
+      label.hidden = false;
+    }).catch(error => console.error("Could not read the running app version:", error));
+  });
 
   document.addEventListener("click", async event => {
     const target = event.target.closest("[data-doop-action]");

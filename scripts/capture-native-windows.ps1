@@ -108,6 +108,12 @@ function Save-Window([string]$Filename,[string]$Ready) {
 try {
     [void](Wait-For { $app.MainWindowHandle -ne [IntPtr]::Zero } 'Burnout native window')
     [void][BurnoutDesktop]::ShowWindow($app.MainWindowHandle,3)
+    $declaredVersion = (Get-Content 'desktop/tauri.conf.json' -Raw | ConvertFrom-Json).version
+    $fileInfo = (Get-Item (Resolve-Path $Exe).Path).VersionInfo
+    $embeddedVersion = "$($fileInfo.ProductMajorPart).$($fileInfo.ProductMinorPart).$($fileInfo.ProductBuildPart)"
+    if ($embeddedVersion -ne $declaredVersion) { throw "Executable reports $embeddedVersion, expected $declaredVersion." }
+    [void](Wait-For { Find-Name "v$declaredVersion" } 'embedded version in the title bar')
+    Write-Host "Verified that the Windows executable and visible title bar both report v$declaredVersion."
     Save-Window '01-first-launch.png' 'Set up Burnout'
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
