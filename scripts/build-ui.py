@@ -10,6 +10,7 @@ routes = json.loads((root / 'design/routes.json').read_text())
 for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()
     text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><link rel="icon" href="../assets/burnout-logo.svg"><script src="../routes.js"></script><script src="../app.js"></script>', 1)
+    text = text.replace('</head>', '<style>.burnout-native body > div:has(+ .window-shell){display:none!important}.burnout-native .window-shell{height:100dvh!important}</style></head>', 1)
     text = re.sub(r'<svg\b(?=[^>]*aria-label="burnout logo")[^>]*>.*?</svg>',
                   '<img src="../assets/burnout-logo.svg" alt="Burnout logo" width="36" height="36" style="display:block;flex:none">',
                   text, flags=re.DOTALL|re.IGNORECASE)
@@ -18,7 +19,7 @@ for number in routes.values():
     if number in {'01', '02', '03', '04', '05', '07', '08', '09', '10'}:
         text = text.replace('(function app(){\nconst {projects,view,projectIndex}=window.demo;', '(async function app(){\nconst {projects,view,projectIndex}=await burnout.setup(window.demo);')
         text = text.replace('let start="2026-11-24",end="2026-11-30"', 'let start=burnout.boundary("2026-11-24",6),end=burnout.boundary("2026-11-30",0)')
-        text = text.replace('fmt=v=>v.toFixed(2)', 'fmt=v=>burnout.live?"—":v.toFixed(2)')
+        text = text.replace('fmt=v=>v.toFixed(2)', 'fmt=v=>burnout.live?String.fromCodePoint(8212):v.toFixed(2)')
         for date, days in [('2026-11-24',6),('2026-11-30',0),('2026-11-01',29),('2026-09-02',89),('2025-12-01',364)]:
             text = text.replace(f'="{date}";', f'=burnout.boundary("{date}",{days});')
         text = text.replace('k>"2026-11-30"', 'k>burnout.boundary("2026-11-30",0)')

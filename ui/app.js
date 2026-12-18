@@ -3,7 +3,9 @@
   const invoke = window.__TAURI_INTERNALS__?.invoke;
   const params = new URLSearchParams(location.search);
   const page = location.pathname.match(/(\d\d)\.html$/)?.[1];
-  const live = Boolean(invoke) && !params.has("demo");
+  const desktop = Boolean(invoke);
+  const live = desktop && !params.has("demo");
+  if (desktop) document.documentElement.classList.add("burnout-native");
   const screens = window.burnoutRoutes;
   const route = (number, project) => {
     const url = new URL(number + ".html", location.href);

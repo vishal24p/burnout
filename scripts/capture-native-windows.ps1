@@ -108,7 +108,7 @@ try {
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
     Invoke-Control 'Settings'
-    Save-Window '04-settings.png' 'Data sources'
+    Save-Window '04-settings.png' 'Monitoring'
 } finally {
     @('Actual Burnout Windows application window on a hosted runner.', 'Sample projects and telemetry only. Switzer is not installed on this runner.') | Set-Content (Join-Path $output 'capture-notes.txt')
     if(-not $app.HasExited) { Stop-Process -Id $app.Id }
