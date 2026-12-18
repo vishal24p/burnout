@@ -116,15 +116,23 @@ try {
     Invoke-Control 'Settings'
     Save-Window '04-settings.png' 'Monitoring'
     $handle = $app.MainWindowHandle
-    Invoke-Control 'Minimize'
-    [void](Wait-For { [BurnoutDesktop]::IsIconic($handle) } 'in-app minimize')
-    [void][BurnoutDesktop]::ShowWindow($handle,9)
-    [void](Wait-For { -not [BurnoutDesktop]::IsIconic($handle) } 'restored window')
+    # The captures start maximized. Restoring a minimized maximized window
+    # returns it to maximized, so normalize the state before testing the toggle.
+    if ([BurnoutDesktop]::IsZoomed($handle)) {
+        Invoke-Control 'Restore'
+        [void](Wait-For { -not [BurnoutDesktop]::IsZoomed($handle) } 'restore from the capture state')
+    }
     [void][BurnoutDesktop]::SetWindowPos($handle,[IntPtr]::Zero,44,44,900,600,0x40)
     Invoke-Control 'Maximize'
     [void](Wait-For { [BurnoutDesktop]::IsZoomed($handle) } 'in-app maximize')
     Invoke-Control 'Restore'
     [void](Wait-For { -not [BurnoutDesktop]::IsZoomed($handle) } 'in-app restore')
+    Invoke-Control 'Minimize'
+    [void](Wait-For { [BurnoutDesktop]::IsIconic($handle) } 'in-app minimize')
+    [void][BurnoutDesktop]::ShowWindow($handle,9)
+    [void](Wait-For {
+        -not [BurnoutDesktop]::IsIconic($handle) -and -not [BurnoutDesktop]::IsZoomed($handle)
+    } 'restored normal window')
     Write-Host 'Verified Windows minimize, maximize, and restore from the in-app buttons.'
 
     [void]$shell.AppActivate($app.Id)
