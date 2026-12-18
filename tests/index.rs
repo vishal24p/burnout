@@ -63,7 +63,8 @@ fn approvals_and_incremental_rescans_do_not_expose_unapproved_usage() {
         index.scan(&home, &prefs).unwrap().projects["/my/project"][0].total(),
         93
     );
-    index.forget(&mut prefs);
+    index.record_forgotten(&mut prefs);
+    index = Index::default();
     assert!(index.scan(&home, &prefs).unwrap().projects.is_empty());
     assert!(file.exists());
     fs::remove_dir_all(home).unwrap();
@@ -78,4 +79,160 @@ fn skips_oversized_lines_but_keeps_later_metadata() {
     let s = parse(Cursor::new(input)).unwrap().unwrap();
     assert!(s.partial);
     assert_eq!(s.id, "z");
+}
+
+fn sandbox(label: &str) -> std::path::PathBuf {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("burnout-{label}-{}-{now}", std::process::id()));
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn rollout(id: &str, cwd: &str, tokens: u64) -> String {
+    serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":cwd}}).to_string()
+        + "\n"
+        + &serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":tokens}}}}).to_string()
+        + "\n"
+}
+
+#[test]
+fn corrupt_preferences_are_preserved_and_monitoring_does_not_start() {
+    use burnout::Preferences;
+    use std::fs;
+    let dir = sandbox("recover-settings");
+    let path = dir.join("preferences.json");
+    let broken = b"{\"approved\":[\"/private\"]";
+    fs::write(&path, broken).unwrap();
+    let prefs = Preferences::load(&path).unwrap();
+    assert!(!prefs.setup);
+    assert!(prefs.approved.is_empty());
+    assert!(!path.exists());
+    let entries: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(fs::read(&entries[0]).unwrap(), broken);
+    prefs.save(&path).unwrap();
+    assert!(!Preferences::load(&path).unwrap().setup);
+    assert_eq!(fs::read(&entries[0]).unwrap(), broken);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn preference_save_replaces_settings_without_touching_an_unrelated_temp_file() {
+    use burnout::Preferences;
+    use std::fs;
+    let dir = sandbox("save-settings");
+    let path = dir.join("preferences.json");
+    let temp = dir.join("preferences.tmp");
+    fs::write(&temp, b"keep this").unwrap();
+    let mut prefs = Preferences::default();
+    prefs.save(&path).unwrap();
+    prefs.paused = true;
+    prefs.save(&path).unwrap();
+    assert!(Preferences::load(&path).unwrap().paused);
+    assert_eq!(fs::read(&temp).unwrap(), b"keep this");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn conflicting_session_paths_do_not_override_project_approval() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let dir = sandbox("duplicate-project");
+    fs::create_dir_all(dir.join("sessions")).unwrap();
+    fs::create_dir_all(dir.join("archived_sessions")).unwrap();
+    fs::write(
+        dir.join("sessions/live.jsonl"),
+        rollout("one", "/private", 12),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("archived_sessions/archived.jsonl"),
+        rollout("one", "/approved", 45),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("sessions/other.jsonl"),
+        rollout("two", "/approved", 8),
+    )
+    .unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/approved".into());
+    let mut index = Index::default();
+    let data = index.scan(&dir, &prefs).unwrap();
+    assert_eq!(data.errors, 0);
+    assert_eq!(data.conflicting_sessions, 1);
+    assert_eq!(data.projects["/approved"].len(), 1);
+    assert_eq!(data.projects["/approved"][0].id, "two");
+    assert!(data.pending.is_empty());
+    index.record_forgotten(&mut prefs);
+    assert!(prefs.forgotten.contains("one"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn matching_duplicates_choose_one_stable_complete_session() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let dir = sandbox("duplicate-complete");
+    fs::create_dir_all(dir.join("sessions")).unwrap();
+    fs::write(dir.join("sessions/a.jsonl"), rollout("one", "/p", 10) + "{").unwrap();
+    fs::write(dir.join("sessions/b.jsonl"), rollout("one", "/p", 10)).unwrap();
+    fs::write(dir.join("sessions/c.jsonl"), rollout("one", "/p", 8)).unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    for _ in 0..20 {
+        let data = Index::default().scan(&dir, &prefs).unwrap();
+        assert_eq!(data.projects["/p"].len(), 1);
+        assert_eq!(data.projects["/p"][0].total(), 10);
+        assert!(!data.projects["/p"][0].partial);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn only_invalid_non_null_usage_marks_the_session_partial() {
+    let initial = rollout("one", "/p", 10)
+        + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}\n";
+    let rate_only = parse(Cursor::new(&initial)).unwrap().unwrap();
+    assert!(!rate_only.partial);
+    let broken = initial
+        + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":-1}}}}\n";
+    let partial = parse(Cursor::new(&broken)).unwrap().unwrap();
+    assert!(partial.partial);
+    assert_eq!(partial.total(), 10);
+}
+
+#[test]
+fn a_turn_without_a_model_does_not_inherit_the_previous_turns_model() {
+    let input = rollout("one", "/p", 0)
+        + "{\"type\":\"turn_context\",\"payload\":{\"model\":\"known\"}}\n"
+        + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":5}}}}\n"
+        + "{\"type\":\"turn_context\",\"payload\":{\"effort\":\"low\"}}\n"
+        + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":12}}}}\n";
+    let s = parse(Cursor::new(input)).unwrap().unwrap();
+    assert_eq!(s.total(), 12);
+    assert_eq!(s.usage[0].model, "known");
+    assert_eq!(s.usage[1].model, "Unknown model");
+}
+
+#[test]
+fn settings_io_errors_are_not_misread_as_corruption() {
+    use burnout::Preferences;
+    use std::fs;
+    let dir = sandbox("settings-io");
+    let path = dir.join("preferences.json");
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("keep"), b"unrelated file").unwrap();
+    assert!(Preferences::load(&path).is_err());
+    assert!(Preferences::default().save(&path).is_err());
+    assert_eq!(fs::read(path.join("keep")).unwrap(), b"unrelated file");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    fs::remove_dir_all(dir).unwrap();
 }

@@ -52,6 +52,16 @@ foreach($row in $data) {
     $lines = foreach($record in $records) { $record | ConvertTo-Json -Compress -Depth 9 }
     [IO.File]::WriteAllText((Join-Path $dir.FullName ($row[1]+'.jsonl')),($lines -join "`n")+"`n",$utf8)
 }
+$corruptPrefs = $null
+$corruptFixture = '{"approved":["C:/unapproved"]'
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    $appId = (Get-Content 'desktop/tauri.conf.json' -Raw | ConvertFrom-Json).identifier
+    $prefsDir = Join-Path $env:LOCALAPPDATA $appId
+    $corruptPrefs = Join-Path $prefsDir 'preferences.json'
+    if (Test-Path -LiteralPath $corruptPrefs) { throw 'Refusing to overwrite existing Burnout test preferences.' }
+    [void](New-Item -ItemType Directory -Path $prefsDir -Force)
+    [IO.File]::WriteAllText($corruptPrefs,$corruptFixture,$utf8)
+}
 $app = Start-Process (Resolve-Path $Exe).Path -PassThru
 $shell = New-Object -ComObject WScript.Shell
 function Wait-For([scriptblock]$Probe,[string]$Label) {
@@ -141,6 +151,14 @@ try {
     if ($embeddedVersion -ne $declaredVersion) { throw "Executable reports $embeddedVersion, expected $declaredVersion." }
     if (Find-Name "v$declaredVersion") { throw "Version label is still visible outside Settings." }
     Save-Window '01-first-launch.png' 'Set up Burnout'
+    if ($corruptPrefs) {
+        $backup = @(Get-ChildItem -LiteralPath $prefsDir -Filter 'preferences.corrupt-*')
+        if ((Test-Path -LiteralPath $corruptPrefs) -or $backup.Count -ne 1 -or
+            [IO.File]::ReadAllText($backup[0].FullName) -cne $corruptFixture) {
+            throw 'Burnout did not preserve the corrupt settings exactly before opening setup.'
+        }
+        Write-Host 'Verified clean startup and byte-preserving backup from corrupt preferences.'
+    }
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
         Invoke-Control 'Review monitoring'

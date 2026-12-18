@@ -2,7 +2,10 @@
 
 use burnout::{Index, Preferences, Snapshot};
 use serde::Serialize;
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -28,6 +31,10 @@ fn root(prefs: &Preferences, state: &AppState) -> PathBuf {
         .unwrap_or_else(|| state.default_source.clone())
 }
 
+fn source_available(source: &Path) -> bool {
+    source.join("sessions").is_dir() || source.join("archived_sessions").is_dir()
+}
+
 #[tauri::command]
 async fn snapshot(app: AppHandle) -> Result<View, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -38,8 +45,7 @@ async fn snapshot(app: AppHandle) -> Result<View, String> {
         Ok(View {
             setup: prefs.setup,
             paused: prefs.paused,
-            source_available: source.join("sessions").is_dir()
-                || source.join("archived_sessions").is_dir(),
+            source_available: source_available(&source),
             usage: {
                 let mut permitted = prefs.clone();
                 permitted.paused |= !permitted.setup;
@@ -73,6 +79,9 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
         let mut prefs = saved.clone();
         match op.as_str() {
             "start" => {
+                if !source_available(&root(&prefs, &state)) {
+                    return Err("Select an available Codex home before starting monitoring.".into());
+                }
                 prefs.setup = true;
                 prefs.paused = false;
             }
@@ -84,7 +93,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
             "resume" => prefs.paused = false,
             "choose" => {
                 let folder = selected.ok_or("No folder selected")?;
-                if !folder.join("sessions").is_dir() && !folder.join("archived_sessions").is_dir() {
+                if !source_available(&folder) {
                     return Err(
                         "Select the Codex home folder that contains sessions or archived_sessions."
                             .into(),
@@ -93,6 +102,9 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 prefs.codex_home = Some(folder);
             }
             "approve" | "ignore" => {
+                if !saved.setup {
+                    return Err("Finish setting up Burnout first.".into());
+                }
                 let project = path.ok_or("Project required")?;
                 let data = index
                     .scan(&root(saved, &state), saved)
@@ -107,12 +119,23 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 }
             }
             "forget" => {
+                if !saved.setup {
+                    return Err("Finish setting up Burnout first.".into());
+                }
+                let source = root(saved, &state);
+                if !source_available(&source) {
+                    return Err("Reconnect the selected Codex home before clearing history.".into());
+                }
                 let mut readable = prefs.clone();
                 readable.paused = false;
-                index
-                    .scan(&root(saved, &state), &readable)
-                    .map_err(|e| e.to_string())?;
-                index.forget(&mut prefs);
+                let data = index.scan(&source, &readable).map_err(|e| e.to_string())?;
+                if data.errors != 0 {
+                    return Err(
+                        "Burnout could not check all session files. History was not cleared."
+                            .into(),
+                    );
+                }
+                index.record_forgotten(&mut prefs);
             }
             "open" => {
                 let folder = state.path.parent().ok_or("Settings folder unavailable")?;
@@ -133,7 +156,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
             _ => return Err("Unsupported action".into()),
         }
         prefs.save(&state.path).map_err(|e| e.to_string())?;
-        if prefs.codex_home != saved.codex_home {
+        if op == "forget" || prefs.codex_home != saved.codex_home {
             *index = Index::default();
         }
         *saved = prefs;
@@ -148,37 +171,53 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("preferences.json");
-            let default_source = std::env::var_os("CODEX_HOME")
-                .map(PathBuf::from)
-                .unwrap_or(app.path().home_dir()?.join(".codex"));
+            let default_source = match std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
+                Some(source) => PathBuf::from(source),
+                None => app.path().home_dir()?.join(".codex"),
+            };
             let prefs = Preferences::load(&path)?;
             app.manage(AppState {
                 path,
                 default_source,
                 engine: Mutex::new((prefs, Index::default())),
             });
-            let show =
-                tauri::menu::MenuItem::with_id(app, "show", "Open Burnout", true, None::<&str>)?;
-            let quit =
-                tauri::menu::MenuItem::with_id(app, "quit", "Quit Burnout", true, None::<&str>)?;
-            let menu = tauri::menu::Menu::with_items(app, &[&show, &quit])?;
-            let mut tray = tauri::tray::TrayIconBuilder::new()
-                .menu(&menu)
-                .tooltip("Burnout");
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
-            tray.on_menu_event(|app, event| match event.id.as_ref() {
-                "show" => {
-                    if let Some(w) = app.get_webview_window("main") {
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                    }
+            if let Err(err) = (|| -> tauri::Result<()> {
+                let show = tauri::menu::MenuItem::with_id(
+                    app,
+                    "show",
+                    "Open Burnout",
+                    true,
+                    None::<&str>,
+                )?;
+                let quit = tauri::menu::MenuItem::with_id(
+                    app,
+                    "quit",
+                    "Quit Burnout",
+                    true,
+                    None::<&str>,
+                )?;
+                let menu = tauri::menu::Menu::with_items(app, &[&show, &quit])?;
+                let mut tray = tauri::tray::TrayIconBuilder::new()
+                    .menu(&menu)
+                    .tooltip("Burnout");
+                if let Some(icon) = app.default_window_icon() {
+                    tray = tray.icon(icon.clone());
                 }
-                "quit" => app.exit(0),
-                _ => {}
-            })
-            .build(app)?;
+                tray.on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+                Ok(())
+            })() {
+                eprintln!("Burnout started without a tray icon: {err}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![snapshot, change])

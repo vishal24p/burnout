@@ -12,9 +12,10 @@ struct Envelope<'a> {
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    time::SystemTime,
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const MAX_LINE: usize = 1024 * 1024;
@@ -97,9 +98,11 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .to_owned();
             }
             Some("turn_context") => {
-                if let Some(value) = p["model"].as_str() {
-                    model = value.to_owned();
-                }
+                model = p["model"]
+                    .as_str()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("Unknown model")
+                    .to_owned();
                 effort = p["effort"].as_str().unwrap_or("Unknown effort").to_owned();
             }
             Some("event_msg") if p["type"] == "token_count" => {
@@ -127,6 +130,8 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                             });
                         }
                     }
+                } else if !p["info"].is_null() {
+                    s.partial = true;
                 }
             }
             _ => {}
@@ -151,10 +156,34 @@ pub struct Preferences {
     pub setup: bool,
 }
 
+fn sibling_file(path: &Path, kind: &str) -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let clock = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    path.with_extension(format!(
+        "{kind}-{}-{}-{}",
+        std::process::id(),
+        clock.as_nanos(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
 impl Preferences {
     pub fn load(path: &Path) -> io::Result<Self> {
         match fs::read(path) {
-            Ok(buf) => serde_json::from_slice(&buf).map_err(io::Error::other),
+            Ok(buf) => match serde_json::from_slice(&buf) {
+                Ok(prefs) => Ok(prefs),
+                Err(_) => {
+                    let backup = sibling_file(path, "corrupt");
+                    fs::rename(path, &backup)?;
+                    eprintln!(
+                        "Burnout preserved invalid preferences at {}",
+                        backup.display()
+                    );
+                    Ok(Self::default())
+                }
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e),
         }
@@ -163,9 +192,22 @@ impl Preferences {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let temp = path.with_extension("tmp");
-        fs::write(&temp, serde_json::to_vec(self).map_err(io::Error::other)?)?;
-        fs::rename(temp, path)
+        let bytes = serde_json::to_vec(self).map_err(io::Error::other)?;
+        let temp = sibling_file(path, "tmp");
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        let result = (|| {
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&temp, path)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        result
     }
 }
 
@@ -175,6 +217,7 @@ pub struct Snapshot {
     pub pending: Vec<String>,
     pub files: usize,
     pub errors: usize,
+    pub conflicting_sessions: usize,
     pub reparsed: usize,
 }
 
@@ -215,11 +258,9 @@ impl Index {
                                 continue;
                             };
                             let (len, modified) = (meta.len(), meta.modified().ok());
-                            if !self
-                                .files
-                                .get(&path)
-                                .is_some_and(|old| old.0 == len && old.1 == modified)
-                            {
+                            if !self.files.get(&path).is_some_and(|old| {
+                                modified.is_some() && old.0 == len && old.1 == modified
+                            }) {
                                 match fs::File::open(&path).and_then(|f| parse(BufReader::new(f))) {
                                     Ok(s) => {
                                         self.files.insert(path.clone(), (len, modified, s));
@@ -237,8 +278,9 @@ impl Index {
             }
             self.files.retain(|p, _| current.contains(p));
         }
-        let mut by_id = BTreeMap::<&str, &Session>::new();
-        for (_, _, session) in self.files.values() {
+        let mut conflicting_sessions = 0;
+        let mut by_id = BTreeMap::<&str, Option<(&Path, &Session)>>::new();
+        for (path, (_, _, session)) in &self.files {
             let Some(s) = session else {
                 continue;
             };
@@ -247,16 +289,33 @@ impl Index {
             }
             by_id
                 .entry(&s.id)
-                .and_modify(|v| {
-                    if s.total() > v.total() {
-                        *v = s;
+                .and_modify(|selected| {
+                    let Some((previous_path, previous)) = *selected else {
+                        return;
+                    };
+                    if previous.cwd != s.cwd {
+                        // A single thread must not inherit approval from a conflicting copy.
+                        *selected = None;
+                        conflicting_sessions += 1;
+                    } else if (
+                        s.total(),
+                        !s.partial,
+                        !s.timestamp.is_empty(),
+                        path.as_path(),
+                    ) > (
+                        previous.total(),
+                        !previous.partial,
+                        !previous.timestamp.is_empty(),
+                        previous_path,
+                    ) {
+                        *selected = Some((path, s));
                     }
                 })
-                .or_insert(s);
+                .or_insert(Some((path, s)));
         }
         let mut projects: BTreeMap<String, Vec<Session>> = BTreeMap::new();
         let mut pending = std::collections::BTreeSet::new();
-        for s in by_id.into_values() {
+        for (_, s) in by_id.into_values().flatten() {
             if prefs.ignored.contains(&s.cwd) {
                 continue;
             }
@@ -274,16 +333,16 @@ impl Index {
             pending: pending.into_iter().collect(),
             files: self.files.len(),
             errors,
+            conflicting_sessions,
             reparsed,
         })
     }
 
-    pub fn forget(&mut self, prefs: &mut Preferences) {
+    pub fn record_forgotten(&self, prefs: &mut Preferences) {
         prefs.forgotten.extend(
             self.files
                 .values()
                 .filter_map(|(_, _, s)| s.as_ref().map(|s| s.id.clone())),
         );
-        self.files.clear();
     }
 }

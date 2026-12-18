@@ -12,7 +12,7 @@ cargo test --locked
 cargo run --locked --manifest-path desktop/Cargo.toml --release
 ```
 
-Use first launch or Settings to select a Codex home containing `sessions` or `archived_sessions`. It defaults to `CODEX_HOME` or the current user’s `.codex`. For WSL, the folder picker can select a reachable WSL share. Burnout groups by the working directory recorded in rollouts; explicitly approve each discovered project before it appears in usage views. The panel refreshes every 20 seconds while visible, and unchanged files are not parsed again. Pausing stops new scans; clearing history forgets session IDs locally without deleting the Codex files. Preferences are stored in the per-user Burnout app data folder.
+Use first launch or Settings to select a Codex home containing `sessions` or `archived_sessions`. It defaults to `CODEX_HOME` or the current user’s `.codex`. For WSL, the folder picker can select a reachable WSL share. Burnout groups by the working directory recorded in rollouts; explicitly approve each discovered project before it appears in usage views. The panel refreshes every 20 seconds while visible, and unchanged files are not parsed again. Pausing stops new scans; clearing history forgets session IDs locally without deleting the Codex files. Preferences are stored in the per-user Burnout app data folder. If the preferences file cannot be decoded, Burnout preserves it as a nearby `preferences.corrupt-*` backup and opens setup without approving any projects. If the selected source cannot be fully checked, clearing history returns an error instead of reporting success.
 
 The app shows recorded token counts; it does **not** infer account quota, prices, session names, active status, or agent roles from missing data. The history, tray, and recovery artboards describe a larger intended product. The desktop build supports setup, Overview, Projects and session details, pause/resume, project decisions, source selection, and local history clearing. Some other settings and operational/recovery views remain design references, including OS autostart and notifications. The tray currently offers Open and Quit.
 
@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8394/ui/`. The browser preview uses the Doop example data
 
 ## Verify
 
-- `cargo test --locked` covers cumulative counters, malformed and large records, approvals, pause, cache hits, and preserving the source after clearing history.
+- `cargo test --locked` covers cumulative counters, malformed and large records, approvals, pause, cache hits, corrupt preferences recovery, atomic replacement, deterministic duplicate handling, and preserving the source after clearing history.
 - `node scripts/verify-ui.cjs` uses Playwright (development only) with the preview server on port 8394. Set `CHROMIUM` to a Chromium executable. The live-UI test uses fake desktop IPC and synthetic values.
 - The included Windows workflow builds the desktop release. Overview, Projects and Settings also matched the supplied HTML pixel-for-pixel in a 1280×800 Chromium comparison with the same local fonts and Switzer disabled on both sides. Browser tests do not substitute for a Windows WebView2 smoke test.
 
