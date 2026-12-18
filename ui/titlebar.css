@@ -1,4 +1,8 @@
 .burnout-titlebar { display: none; }
+html.burnout-native, html.burnout-native body {
+  overflow: clip;
+  overscroll-behavior: none;
+}
 .burnout-native body > div:has(+ .window-shell) { display: none !important; }
 .burnout-native .window-shell {
   --toolbar-height: 49px;
@@ -27,6 +31,7 @@
 .burnout-native .window-shell > main {
   background: var(--ground);
   border-radius: 24px 24px 0 0;
+  overscroll-behavior: none;
 }
 .burnout-sidebar-toggle {
   display: grid;

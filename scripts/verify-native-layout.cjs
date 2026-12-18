@@ -111,11 +111,43 @@ const fs=require('node:fs/promises');
   await page.goto('http://127.0.0.1:8394/ui/screens/11.html?demo');
   await controls.getByRole('button',{name:/Theme:/}).click();
   await controls.getByRole('menu',{name:'Choose theme'}).waitFor();
+  // Reproduce the recording geometry: a wide Overview with the sidebar collapsed
+  // and no content to scroll. The document must not take the gesture at the edge.
+  await page.setViewportSize({width:1534,height:818});
+  await page.goto('http://127.0.0.1:8394/ui/screens/01.html?demo');
+  await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
+  const main=page.locator('.window-shell > main');
+  const boundaries=await page.evaluate(()=>{
+    const root=document.documentElement;
+    const main=document.querySelector('.window-shell > main');
+    return [getComputedStyle(root).overflowY,getComputedStyle(root).overscrollBehaviorY,
+            getComputedStyle(main).overscrollBehaviorY,main.scrollHeight-main.clientHeight];
+  });
+  assert.deepEqual(boundaries,['clip','none','none',0],'the desktop document and non-scrolling Overview must not bounce');
+  await page.mouse.move(760,420);
+  await page.mouse.wheel(0,1200);
+  await page.mouse.wheel(0,-1200);
+  assert.equal(await page.evaluate(()=>scrollY),0);
+  assert.equal((await bounds(controls)).y,0);
+  // Real content is still reachable at the minimum supported window height.
+  await page.setViewportSize({width:820,height:480});
+  await page.goto('http://127.0.0.1:8394/ui/screens/06.html');
+  await main.getByText('v9.8.7',{exact:true}).waitFor();
+  await page.mouse.move(450,310);
+  await page.mouse.wheel(0,1600);
+  await page.waitForFunction(()=>document.querySelector('.window-shell > main').scrollTop>0);
+  await page.mouse.wheel(0,1600);
+  assert.equal(await page.evaluate(()=>scrollY),0);
+  assert.equal((await bounds(controls)).y,0);
+  assert.equal((await bounds(sidebar)).y,49);
+  await page.mouse.wheel(0,-1600);
+  await page.waitForFunction(()=>document.querySelector('.window-shell > main').scrollTop===0);
   const preview=await browser.newPage({viewport:{width:1040,height:736}});
   await preview.goto('http://127.0.0.1:8394/ui/screens/02.html');
   assert.equal(await preview.locator('.window-shell').evaluate(el=>getComputedStyle(el).paddingLeft),'8px');
   assert.equal(await preview.getByText('v9.8.7',{exact:true}).count(),0);
   assert.equal(await preview.locator('.burnout-titlebar').isVisible(),false,'browser preview retains the original artwork');
-  console.log('1040×736: sidebar alignment, collapse, persistence, theme menu, native dispatch, and browser preview passed');
+  assert.equal(await preview.locator('html').evaluate(el=>getComputedStyle(el).overscrollBehaviorY),'auto');
+  console.log('Window layout, pinned chrome, inner scrolling, controls, and browser preview passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
