@@ -74,12 +74,14 @@ function Wait-For([scriptblock]$Probe,[string]$Label) {
     }
     throw "Timed out waiting for $Label."
 }
-function Find-Name([string]$Name) {
+function Find-Name([string]$Name,[Windows.Automation.ControlType]$ControlType) {
     try {
         $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
         $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Name)
         $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)
-        foreach($el in $found) { if(-not $el.Current.IsOffscreen) { return $el } }
+        foreach($el in $found) {
+            if (-not $el.Current.IsOffscreen -and (-not $ControlType -or $el.Current.ControlType -eq $ControlType)) { return $el }
+        }
     } catch [Windows.Automation.ElementNotAvailableException] {}
 }
 function Invoke-Control([string]$Name) {
@@ -104,7 +106,10 @@ function Click-ClientPoint([double]$X,[double]$Y,[switch]$FromRight) {
         $center.X = $client.Right - $center.X
     }
     if (-not [BurnoutDesktop]::ClientToScreen($handle,[ref]$center)) { throw 'Could not locate the native control.' }
-    if (-not [BurnoutDesktop]::SetCursorPos($center.X,$center.Y)) { throw 'Could not move the pointer to the native control.' }
+    Click-ScreenPoint $center.X $center.Y
+}
+function Click-ScreenPoint([int]$X,[int]$Y) {
+    if (-not [BurnoutDesktop]::SetCursorPos($X,$Y)) { throw 'Could not move the pointer to the native control.' }
     [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
     [BurnoutDesktop]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)
 }
@@ -159,8 +164,14 @@ try {
         }
         Write-Host 'Verified clean startup and byte-preserving backup from corrupt preferences.'
     }
-    $nameField = Wait-For { Find-Name 'Your name' } 'first-run name field'
-    $nameField.SetFocus()
+    $nameField = Wait-For { Find-Name 'Your name' ([Windows.Automation.ControlType]::Edit) } 'first-run name input'
+    $nameBounds = $nameField.Current.BoundingRectangle
+    if ($nameBounds.IsEmpty) { throw 'The name input has no visible bounds.' }
+    Click-ScreenPoint ([int]($nameBounds.Left + $nameBounds.Width / 2)) ([int]($nameBounds.Top + $nameBounds.Height / 2))
+    [void](Wait-For {
+        $focused = [Windows.Automation.AutomationElement]::FocusedElement
+        $focused -and $focused.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $focused.Current.Name -eq 'Your name'
+    } 'keyboard focus in the name input')
     $shell.SendKeys('Burnout Test User')
     Invoke-Control 'Save name'
     [void](Wait-For { Find-Name 'Name saved.' } 'saved profile')
@@ -239,7 +250,7 @@ try {
     if (-not $app.HasExited) { Stop-Process -Id $app.Id }
     $app.WaitForExit()
     $app = Start-Process (Resolve-Path $Exe).Path -PassThru
-    [void](Wait-For { Find-Name 'Projects' } 'restarted Burnout projects')
+    [void](Wait-For { Find-Name 'Paperroom' } 'reloaded fixture project after restart')
     [void]$shell.AppActivate($app.Id)
     [void][BurnoutDesktop]::SetForegroundWindow($app.MainWindowHandle)
     [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $app.MainWindowHandle } 'foreground after restart')
