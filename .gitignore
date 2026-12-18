@@ -1,0 +1,6 @@
+/target/
+/desktop/target/
+/ui/screens/
+/ui/routes.js
+/.playwright/
+/artifacts/

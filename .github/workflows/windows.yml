@@ -1,0 +1,20 @@
+name: Verify and build Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/build-ui.py
+      - run: cargo test --locked
+      - run: cargo build --manifest-path desktop/Cargo.toml --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Burnout-Windows
+          path: desktop/target/release/burnout-desktop.exe

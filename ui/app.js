@@ -1,0 +1,231 @@
+(() => {
+  "use strict";
+  const invoke = window.__TAURI_INTERNALS__?.invoke;
+  const params = new URLSearchParams(location.search);
+  const page = location.pathname.match(/(\d\d)\.html$/)?.[1];
+  const live = Boolean(invoke) && !params.has("demo");
+  const screens = window.burnoutRoutes;
+  const route = (number, project) => {
+    const url = new URL(number + ".html", location.href);
+    if (params.has("demo")) url.searchParams.set("demo", "");
+    if (project) url.searchParams.set("project", project);
+    location.assign(url.href);
+  };
+  const el = (tag, cls, value) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (value != null) node.textContent = value;
+    return node;
+  };
+  const daysAgo = days => {
+    const d = new Date();
+    d.setDate(d.getDate() - days);
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  };
+  const basename = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+  let snapshot;
+  const get = () => snapshot ||= invoke("snapshot");
+  let lastData;
+  let refreshRender;
+  const projectRows = data => Object.entries(data.usage.projects).map(([path, sessions]) => ({
+    name: basename(path), path, id: path,
+    sessions: sessions.filter(s=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s.timestamp)).map(s => ({
+      id:s.id, n: "Session " + s.id.slice(0, 8), date: s.timestamp.slice(0,10), t: s.timestamp.slice(11,16),
+      state: s.partial ? "Partial telemetry" : "Recorded",
+      rows: s.usage.map(u => ["Unknown role", u.model, u.effort, u.tokens / 1000, 0])
+    }))
+  }));
+  const fail = error => {
+    const node = el("div","panel","Burnout could not load local usage. " + String(error));
+    node.setAttribute("role","alert");
+    (document.querySelector("#content") || document.querySelector("main") || document.body).replaceChildren(node);
+  };
+  const action = async (op, path) => {
+    try { await invoke("change", {op, path: path ?? null}); snapshot = null; return true; }
+    catch (e) { fail(e); return false; }
+  };
+  function approval(path) {
+    const modal = document.querySelector("#project-approval-dialog");
+    if (!modal || !window.burnoutProjectApproval) return;
+    window.burnoutProjectApproval.show({id:path, name:basename(path)});
+    ["#approval-approve", "#approval-ignore"].forEach((id, i) => {
+      const button = modal.querySelector(id);
+      button.addEventListener("click", async event => {
+        event.stopImmediatePropagation();
+        if (await action(i ? "ignore" : "approve", path)) route("02");
+      }, {capture: true, once:true});
+    });
+  }
+
+  window.burnout = {
+    live,
+    loadSwitzer() {
+      // The designer's licensed webfont provider remains the source; no Switzer binary is shipped.
+      // Desktop stays offline and can use Switzer installed by its owner.
+      if (live) return;
+      const link = el("link");
+      link.rel = "stylesheet";
+      link.href = "https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap";
+      document.head.append(link);
+    },
+    boundary(demo, days) { return live ? daysAgo(days) : demo; },
+    async setup(demo) {
+      if (!live) return demo;
+      const data = await get().catch(e => { fail(e); throw e; });
+      lastData = data;
+      const projects = projectRows(data);
+      let index = projects.findIndex(p => p.path === params.get("project"));
+      if (demo.view === "Project") {
+        const project = projects[index];
+        if (!project) { route("02"); return new Promise(() => {}); }
+        for (const node of document.querySelectorAll("h1")) node.textContent = project.name;
+        document.querySelector(".crumb span:last-child, .breadcrumb span:last-child")?.replaceChildren(project.name);
+        document.title = project.name + " · Burnout";
+      }
+      if (demo.view === "Overview") {
+        // The reference includes illustrative allowance and prices. Never present them as live.
+        const mo = new MutationObserver(() => {
+          const account = [...document.querySelectorAll("h2")].find(n=>["Account allowance","Usage limits"].includes(n.textContent.trim()));
+          if (account && !account.parentElement.dataset.liveQuota) {
+            const panel = account.parentElement;
+            panel.dataset.liveQuota = "true";
+            panel.replaceChildren(account, el("p","section-note","Account allowance is not available from this local index."));
+          }
+          const trend = document.getElementById("trend-title");
+          if (trend && trend.textContent !== "Usage over time") trend.textContent = "Usage over time";
+          const plot = document.getElementById("plot");
+          if (plot && !plot.dataset.liveNote) {
+            plot.dataset.liveNote = "true";
+            plot.parentElement.querySelector(".section-note")?.replaceChildren("Recorded locally. Account charges are not inferred.");
+          }
+        });
+        const c = document.querySelector("#content");
+        if (c) mo.observe(c, {childList:true, subtree:true});
+      }
+      const label = document.querySelector("#date-label");
+      if (label) label.textContent = daysAgo(6) + " – " + daysAgo(0);
+      return {...demo, projects, projectIndex:index, calendarOpen:false};
+    },
+    watch(apply) {
+      if (!live || lastData?.paused) return;
+      refreshRender = apply;
+      const refresh = async () => {
+        if (document.hidden || !refreshRender) return;
+        try {
+          const data = await invoke("snapshot");
+          const old = lastData;
+          lastData = data;
+          snapshot = Promise.resolve(data);
+          if(JSON.stringify(data.usage.projects)!==JSON.stringify(old.usage.projects) ||
+             JSON.stringify(data.usage.pending)!==JSON.stringify(old.usage.pending)) {
+            refreshRender(projectRows(data));
+          }
+        } catch (error) { console.warn("Could not refresh local snapshot",error); }
+      };
+      const timer=setInterval(refresh,20000);
+      window.addEventListener("pagehide",()=>{clearInterval(timer);refreshRender=null},{once:true});
+    },
+    directory(projects, visible, sum, allrows, tok) {
+      const content = document.querySelector("#content");
+      const query = document.querySelector("#search-projects")?.value.toLowerCase() || "";
+      const pending = get();
+      const list = el("div","project-list");
+      const head = el("div","project-row head");
+      ["Project","Sessions","Tokens","Est. credits",""].forEach(s=>head.append(el("span",null,s)));
+      list.append(head);
+      for (const p of projects.filter(p=>(p.name+" "+p.path).toLowerCase().includes(query))) {
+        const sessions = visible(p);
+        const row = el("a","project-row");
+        row.href = "03.html?project="+encodeURIComponent(p.path);
+        const originalFolder = document.querySelector(".project-row .folder");
+        const identity = el("div");
+        identity.style.cssText = "display:flex;align-items:center;gap:12px;min-width:0";
+        const label = el("div");
+        label.style.minWidth = "0";
+        label.append(el("span","primary",p.name),el("span","meta",p.path));
+        if (originalFolder) identity.append(originalFolder.cloneNode(true));
+        identity.append(label);
+        row.append(identity,el("span","mono",sessions.length),el("span","mono",tok(sum(allrows(sessions))[0])),el("span","mono","—"),el("span","meta","›"));
+        list.append(row);
+      }
+      if (list.childElementCount===1) list.append(el("div","empty-state",query?"No matching projects":"No approved projects yet"));
+      content.replaceChildren(list);
+      pending.then(data=>{
+        if (!list.isConnected) return;
+        for(const path of data.usage.pending) {
+          if (query && !path.toLowerCase().includes(query)) continue;
+          const row=el("div","panel row");
+          row.append(el("div","primary",basename(path)));
+          const review=el("button","control","Review monitoring");
+          review.onclick=()=>approval(path);
+          row.append(review);
+          content.append(row);
+        }
+      }).catch(fail);
+    }
+  };
+
+  document.addEventListener("click", async event => {
+    const target = event.target.closest("[data-doop-action]");
+    if (!target) return;
+    const [kind,id] = (target.dataset.doopAction || "").split(":");
+    if (kind!=="navigate" || !screens[id]) return;
+    event.preventDefault();
+    if (live) {
+      const label = target.textContent.trim();
+      if (page==="21" && label==="Start monitoring") {
+        const info = await get().catch(fail);
+        if (info?.sourceAvailable && await action("start")) route("02"); else if(info) route("39");
+        return;
+      }
+      if (label==="Pause monitoring" || label==="Resume monitoring") {
+        if (await action(label==="Pause monitoring"?"pause":"resume")) route(label==="Pause monitoring"?"23":"06");
+        return;
+      }
+      if ((page==="24" || page==="41") && (label==="Delete history" || label==="Try again")) {
+        route(await action("forget")?"40":"41"); return;
+      }
+      if (page==="39" && label==="Choose folder") {
+        if (await action("choose")) {
+          const info=await get().catch(fail);
+          if(info?.sourceAvailable && await action("start")) route("02");
+        }
+        return;
+      }
+      if (page==="39" && label==="Continue without monitoring") {
+        if (await action("skip")) route("02");
+        return;
+      }
+      if (page==="39" && label==="Retry detection") {
+        const info = await get().catch(fail);
+        if(info?.sourceAvailable && await action("start")) route("02");
+        return;
+      }
+      if (label==="Manage projects") { route("02"); return; }
+      if (label==="Projects") { route("02"); return; }
+    }
+    route(screens[id]);
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    if (!live) return;
+    if (page==="21") {
+      try { if ((await get()).setup) route("02"); } catch (e) { fail(e); }
+      return;
+    }
+    if (["06","22","23","24","40","41"].includes(page)) {
+      const s = await get().catch(fail);
+      if (!s) return;
+      if (page==="06" && s.paused) { route("23"); return; }
+      for(const b of document.querySelectorAll(".toggle")) { b.setAttribute("aria-checked","false"); b.disabled=true; b.title="Not available in this build"; }
+      const source = document.querySelector("#settings-data-sources");
+      if (source) {
+        const note=el("p","section-note",s.sourceAvailable?"Reading the selected Codex session folder locally.":"Codex session folder not available.");
+        const choose=el("button","control","Choose Codex folder");
+        choose.addEventListener("click",async()=>{ if(await action("choose")) location.reload(); });
+        source.replaceChildren(el("h2",null,"Data sources"),note,choose);
+      }
+      document.querySelector("#open-local-folder")?.addEventListener("click",event=>{event.stopImmediatePropagation();action("open");},true);
+    }
+  });
+})();
