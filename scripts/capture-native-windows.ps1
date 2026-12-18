@@ -250,15 +250,18 @@ try {
     Write-Host 'Verified Windows close from the in-app button.'
     $app.Refresh()
     if (-not $app.HasExited) { Stop-Process -Id $app.Id }
-    $app.WaitForExit()
+    if (-not $app.WaitForExit(15000)) { throw 'The previous Burnout process did not exit.' }
+    # A fresh WebView profile proves the name is restored from the native preferences.
+    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $fixture 'webview-restart'
     $app = Start-Process (Resolve-Path $Exe).Path -PassThru
-    [void](Wait-For { Find-Name 'Paperroom' } 'reloaded fixture project after restart')
+    [void](Wait-For { $app.MainWindowHandle -ne [IntPtr]::Zero } 'native window after restart')
+    [void](Wait-For { Find-Name 'Search projects' ([Windows.Automation.ControlType]::Edit) } 'Projects screen after restart')
     [void]$shell.AppActivate($app.Id)
     [void][BurnoutDesktop]::SetForegroundWindow($app.MainWindowHandle)
     [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $app.MainWindowHandle } 'foreground after restart')
     Click-ClientPoint 81.5 24.5
     [void](Wait-For { Find-Name 'Burnout Test User' } 'saved account name after restart')
-    Write-Host 'Verified that the display name survives an actual Windows app restart.'
+    Write-Host 'Verified that the display name survives an actual Windows app restart with fresh WebView storage.'
 
 } finally {
     @('Actual Burnout Windows application window on a hosted runner.', 'Sample projects and telemetry only. Switzer is not installed on this runner.') | Set-Content (Join-Path $output 'capture-notes.txt')
