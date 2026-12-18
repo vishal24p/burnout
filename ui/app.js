@@ -5,7 +5,13 @@
   const page = location.pathname.match(/(\d\d)\.html$/)?.[1];
   const desktop = Boolean(invoke);
   const live = desktop && !params.has("demo");
-  if (desktop) document.documentElement.classList.add("burnout-native");
+  const root = document.documentElement;
+  if (desktop) {
+    root.classList.add("burnout-native");
+    try {
+      root.classList.toggle("burnout-collapsed", localStorage.getItem("burnout.sidebarCollapsed") === "true");
+    } catch {}
+  }
   const screens = window.burnoutRoutes;
   const route = (number, project) => {
     const url = new URL(number + ".html", location.href);
@@ -196,6 +202,25 @@
   document.addEventListener("DOMContentLoaded", () => {
     wireWindowControls();
     if (!desktop) return;
+    const toggle = document.querySelector(".burnout-sidebar-toggle");
+    if (toggle) {
+      const sync = () => {
+        const collapsed = root.classList.contains("burnout-collapsed");
+        const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+      };
+      toggle.addEventListener("click", () => {
+        const collapsed = root.classList.toggle("burnout-collapsed");
+        try { localStorage.setItem("burnout.sidebarCollapsed", String(collapsed)); } catch {}
+        sync();
+      });
+      sync();
+    }
+    for (const link of document.querySelectorAll("#burnout-navigation a[aria-label]")) {
+      link.title = link.getAttribute("aria-label");
+    }
     const label = document.querySelector(".burnout-version");
     const app = window.__TAURI__?.app;
     if (!label || !app) return;

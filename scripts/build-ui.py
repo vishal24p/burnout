@@ -8,10 +8,11 @@ routes = json.loads((root / 'design/routes.json').read_text())
 (ui / 'screens').mkdir(parents=True, exist_ok=True)
 (ui / 'routes.js').write_text('window.burnoutRoutes=' + json.dumps(routes) + ';\n')
 titlebar = """<header class="burnout-titlebar" aria-label="Window controls">
-<div class="burnout-caption" data-tauri-drag-region><img src="../assets/burnout-logo.svg" alt="" width="14" height="14"><span class="meta">Burnout</span><span class="meta burnout-version" title="Running app version" hidden></span></div>
-<button type="button" class="burnout-window-action" data-window-action="minimize" aria-label="Minimize" title="Minimize"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor"/></svg></button>
-<button type="button" class="burnout-window-action" data-window-action="maximize" aria-label="Maximize" title="Maximize"><svg data-maximize width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" fill="none" stroke="currentColor"/></svg><svg data-restore width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 4V2h6v6H8M2 4h6v6H2z" fill="none" stroke="currentColor"/></svg></button>
-<button type="button" class="burnout-window-action" data-window-action="close" aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8m0-8-8 8" stroke="currentColor"/></svg></button>
+<button type="button" class="burnout-sidebar-toggle" aria-label="Collapse sidebar" aria-controls="burnout-navigation" aria-expanded="true" title="Collapse sidebar"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14"/></svg></button>
+<div class="burnout-caption" data-tauri-drag-region><img src="../assets/burnout-logo.svg" alt="" width="22" height="22"><span class="meta">Burnout</span><span class="meta burnout-version" title="Running app version" hidden></span></div>
+<button type="button" class="burnout-window-action" data-window-action="minimize" aria-label="Minimize" title="Minimize"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5h10" stroke="currentColor" stroke-width="1.5"/></svg></button>
+<button type="button" class="burnout-window-action" data-window-action="maximize" aria-label="Maximize" title="Maximize"><svg data-maximize width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" fill="none" stroke="currentColor"/></svg><svg data-restore width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5v-3h8v8h-3m-8-5h8v8h-8z" fill="none" stroke="currentColor"/></svg></button>
+<button type="button" class="burnout-window-action" data-window-action="close" aria-label="Close" title="Close"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor"/></svg></button>
 </header>"""
 for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()

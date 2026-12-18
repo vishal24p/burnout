@@ -122,6 +122,11 @@ try {
         Start-Sleep -Milliseconds 1200
     }
     Save-Window '02-projects.png' 'Projects'
+    Invoke-Control 'Collapse sidebar'
+    Save-Window '05-collapsed.png' 'Expand sidebar'
+    Invoke-Control 'Expand sidebar'
+    [void](Wait-For { Find-Name 'Collapse sidebar' } 'expanded sidebar')
+    Write-Host 'Verified sidebar collapse and expand in the Windows executable.'
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
     Invoke-Control 'Settings'
