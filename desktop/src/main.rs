@@ -58,6 +58,26 @@ async fn snapshot(app: AppHandle) -> Result<View, String> {
 }
 
 #[tauri::command]
+async fn profile_name(app: AppHandle, name: Option<String>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut guard = state.engine.lock().map_err(|e| e.to_string())?;
+        let saved = &mut guard.0;
+        if let Some(name) = name {
+            if saved.display_name.as_deref() != Some(name.trim()) {
+                let mut prefs = saved.clone();
+                prefs.set_display_name(&name).map_err(|e| e.to_string())?;
+                prefs.save(&state.path).map_err(|e| e.to_string())?;
+                *saved = prefs;
+            }
+        }
+        Ok(saved.display_name.clone())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: State<AppState> = app.state();
@@ -220,7 +240,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, change])
+        .invoke_handler(tauri::generate_handler![snapshot, change, profile_name])
         .run(tauri::generate_context!())
         .expect("Burnout could not start");
 }

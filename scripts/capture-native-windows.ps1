@@ -159,6 +159,14 @@ try {
         }
         Write-Host 'Verified clean startup and byte-preserving backup from corrupt preferences.'
     }
+    $nameField = Wait-For { Find-Name 'Your name' } 'first-run name field'
+    $nameField.SetFocus()
+    $shell.SendKeys('Burnout Test User')
+    Invoke-Control 'Save name'
+    [void](Wait-For { Find-Name 'Name saved.' } 'saved profile')
+    if ($corruptPrefs -and (Get-Content -LiteralPath $corruptPrefs -Raw | ConvertFrom-Json).display_name -cne 'Burnout Test User') {
+        throw 'The profile did not reach the preferences file.'
+    }
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
         Invoke-Control 'Review monitoring'
@@ -176,6 +184,8 @@ try {
     Write-Host 'Verified sidebar collapse and expand in the Windows executable.'
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
+    Click-ClientPoint 81.5 24.5
+    Save-Window '07-account.png' 'Burnout Test User'
     Invoke-Control 'Settings'
     [void](Wait-For { Find-Name "v$declaredVersion" } 'version in Settings')
     Write-Host "Verified that the Windows executable and Settings both report v$declaredVersion."
@@ -225,6 +235,17 @@ try {
     for($i=0;$i -lt 48 -and [BurnoutDesktop]::IsWindow($handle);$i++) { Start-Sleep -Milliseconds 250 }
     if([BurnoutDesktop]::IsWindow($handle)){ throw 'The in-app close button did not close the window.' }
     Write-Host 'Verified Windows close from the in-app button.'
+    $app.Refresh()
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+    $app.WaitForExit()
+    $app = Start-Process (Resolve-Path $Exe).Path -PassThru
+    [void](Wait-For { Find-Name 'Projects' } 'restarted Burnout projects')
+    [void]$shell.AppActivate($app.Id)
+    [void][BurnoutDesktop]::SetForegroundWindow($app.MainWindowHandle)
+    [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $app.MainWindowHandle } 'foreground after restart')
+    Click-ClientPoint 81.5 24.5
+    [void](Wait-For { Find-Name 'Burnout Test User' } 'saved account name after restart')
+    Write-Host 'Verified that the display name survives an actual Windows app restart.'
 
 } finally {
     @('Actual Burnout Windows application window on a hosted runner.', 'Sample projects and telemetry only. Switzer is not installed on this runner.') | Set-Content (Join-Path $output 'capture-notes.txt')

@@ -148,6 +148,7 @@ pub struct Index {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub display_name: Option<String>,
     pub codex_home: Option<PathBuf>,
     pub approved: HashSet<String>,
     pub ignored: HashSet<String>,
@@ -170,6 +171,18 @@ fn sibling_file(path: &Path, kind: &str) -> PathBuf {
 }
 
 impl Preferences {
+    pub fn set_display_name(&mut self, name: &str) -> io::Result<()> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Enter a name with 1–60 characters and no control characters.",
+            ));
+        }
+        self.display_name = Some(name.into());
+        Ok(())
+    }
+
     pub fn load(path: &Path) -> io::Result<Self> {
         match fs::read(path) {
             Ok(buf) => match serde_json::from_slice(&buf) {

@@ -173,6 +173,83 @@
     }
   };
 
+  let profile;
+  let setupName;
+  const loadProfile = () => profile ||= invoke("profile_name", {name: null}).catch(error => {
+    profile = null;
+    throw error;
+  });
+
+  function nameForm(onSaved) {
+    const form = el("form", "burnout-name-form");
+    const field = el("label", null, "Your name");
+    const input = el("input");
+    input.required = true;
+    input.autocomplete = "name";
+    input.name = "name";
+    field.append(input);
+    const save = el("button", null, "Save name");
+    save.type = "submit";
+    const status = el("span", "burnout-name-status");
+    const message = (text, error = false) => {
+      status.setAttribute("role", error ? "alert" : "status");
+      status.textContent = text;
+    };
+    const commit = async () => {
+      if (save.disabled) return false;
+      if (!input.value.trim()) {
+        message("Enter your name.", true);
+        input.focus();
+        return false;
+      }
+      save.disabled = input.readOnly = true;
+      try {
+        const name = await invoke("profile_name", {name: input.value});
+        profile = Promise.resolve(name);
+        input.value = name;
+        onSaved(name);
+        message("Name saved.");
+        return true;
+      } catch {
+        message("Could not save your name. Use 1–60 characters and try again.", true);
+        return false;
+      } finally {
+        save.disabled = input.readOnly = false;
+      }
+    };
+    form.addEventListener("submit", event => { event.preventDefault(); void commit(); });
+    form.append(field, save, status);
+    const ready = loadProfile().then(name => {
+      if (name && !input.value && !input.readOnly) input.value = name;
+      return name;
+    }).catch(() => null);
+    return {form, commit, ready};
+  }
+
+  function wireProfile() {
+    const account = document.querySelector("#burnout-account");
+    const identity = account.querySelector(".burnout-account-name");
+    const showName = name => {
+      identity.textContent = name || "";
+      identity.hidden = !name;
+    };
+    account.addEventListener("beforetoggle", ({newState}) => {
+      if (newState !== "open" || account.querySelector("form")) return;
+      const edit = nameForm(showName);
+      identity.after(edit.form);
+      edit.ready.then(showName);
+    });
+    if (page === "21" || page === "39") {
+      setupName = nameForm(showName);
+      document.querySelector(".op-panel").before(setupName.form);
+    }
+  }
+
+  async function ensureName() {
+    try { if (await loadProfile()) return true; } catch {}
+    return setupName?.commit();
+  }
+
   function wireWindowControls() {
     const win = window.__TAURI__?.window?.getCurrentWindow();
     const bar = document.querySelector(".burnout-titlebar");
@@ -220,6 +297,20 @@
     }
     const theme = document.querySelector(".sidebar-theme-wrap");
     if (theme) document.querySelector(".burnout-theme")?.append(theme);
+    const logo = document.querySelector('#burnout-navigation img[alt="Burnout logo"]');
+    if (logo) {
+      const sync = () => {
+        logo.src = root.dataset.theme === "light" ? "../assets/burnout-logo-light.svg" : "../assets/burnout-logo.svg";
+      };
+      sync();
+      new MutationObserver(sync).observe(root, {attributes: true, attributeFilter: ["data-theme"]});
+    }
+    if (live) {
+      wireProfile();
+    } else {
+      document.querySelector(".burnout-account-button").hidden = true;
+      root.classList.add("burnout-demo");
+    }
     const label = document.querySelector(".burnout-version");
     const app = window.__TAURI__?.app;
     if (!label || !app) return;
@@ -237,6 +328,9 @@
     event.preventDefault();
     if (live) {
       const label = target.textContent.trim();
+      if (setupName && ["Start monitoring", "Continue without monitoring", "Choose folder", "Retry detection"].includes(label)) {
+        if (!await ensureName()) return;
+      }
       if (page==="21" && label==="Start monitoring") {
         const info = await get().catch(fail);
         if (info?.sourceAvailable && await action("start")) route("02"); else if(info) route("39");

@@ -5,6 +5,7 @@ const fs=require('node:fs/promises');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1040,height:736}});
+  page.setDefaultTimeout(5000);
   const config=JSON.parse(await fs.readFile('desktop/tauri.conf.json','utf8'));
   await page.route('**/ui/screens/02.html',async route=>{
    const response=await route.fetch();
@@ -16,7 +17,16 @@ const fs=require('node:fs/promises');
   await page.addInitScript(()=>{
     window.__windowActions=[];
     let maximized=false;
-    window.__TAURI_INTERNALS__={invoke:async()=>({setup:true,sourceAvailable:true,usage:{projects:{},pending:[]}})};
+    window.__TAURI_INTERNALS__={invoke:async(op,args)=>{
+      if(op==='profile_name'){
+        if(args?.name != null) {
+          if(args.name==='Reject Save') throw new Error('Test write failure');
+          localStorage.setItem('test.profile', args.name.trim());
+        }
+        return localStorage.getItem('test.profile');
+      }
+      return {setup:localStorage.getItem('test.setup')==='true',sourceAvailable:true,usage:{projects:{},pending:[]}};
+    }};
     window.__TAURI__={app:{getVersion:async()=>'9.8.7'},window:{getCurrentWindow:()=>({
       isMaximized:async()=>maximized,
       minimize:async()=>window.__windowActions.push('minimize'),
@@ -24,6 +34,18 @@ const fs=require('node:fs/promises');
       close:async()=>window.__windowActions.push('close'),
     })}};
   });
+  await page.goto('http://127.0.0.1:8394/ui/screens/21.html');
+  const name = page.locator('main').getByRole('textbox',{name:'Your name',exact:true});
+  await name.waitFor({timeout:2500});
+  await page.getByRole('button',{name:'Start monitoring',exact:true}).click();
+  assert.equal(new URL(page.url()).pathname.endsWith('/21.html'), true, 'new profiles cannot skip name entry by accident');
+  await name.fill('Reject Save');
+  await name.press('Enter');
+  await page.locator('main').getByRole('alert').getByText(/could not save/i).waitFor();
+  await name.fill('  வி · Vishal  ');
+  await name.press('Enter');
+  await page.locator('main').getByText('Name saved.',{exact:true}).waitFor();
+  await page.evaluate(()=>localStorage.setItem('test.setup','true'));
   await page.goto('http://127.0.0.1:8394/ui/screens/02.html');
   const layout=await page.locator('.window-shell').evaluate(el=>({display:getComputedStyle(el).display,bar:el.previousElementSibling.getBoundingClientRect().height,sidebar:el.querySelector('aside').getBoundingClientRect().right,main:el.querySelector('main').getBoundingClientRect().left}));
   assert.equal(layout.display,'flex','CSP must permit the original window-shell style');
@@ -72,7 +94,20 @@ const fs=require('node:fs/promises');
   assert.equal(await sidebar.getByRole('button',{name:/Theme:/}).count(),0);
   const logo=sidebar.getByRole('img',{name:'Burnout logo'});
   assert.equal((await bounds(logo)).width,40);
+  const darkLogo = await logo.screenshot();
   assert.equal(await toggle.locator('use').getAttribute('href'),'../assets/lucide.svg#panel-left');
+  const account=controls.getByRole('button',{name:'Account',exact:true});
+  const accountBounds=await bounds(account);
+  assert.ok(accountBounds.x>toggleBounds.x+toggleBounds.width && accountBounds.x<75);
+  assert.equal(await sidebar.getByRole('link',{name:'Settings',exact:true}).isVisible(),false);
+  await account.press('Enter');
+  const profile=page.getByRole('region',{name:'Account'});
+  await profile.getByText('வி · Vishal',{exact:true}).waitFor();
+  await profile.getByRole('textbox',{name:'Your name',exact:true}).fill('Vishal P.');
+  await profile.getByRole('button',{name:'Save name',exact:true}).click();
+  await profile.getByText('Vishal P.',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await profile.isVisible(),false);
   const theme=controls.getByRole('button',{name:/Theme:/});
   await theme.press('Enter');
   const menu=controls.getByRole('menu',{name:'Choose theme'});
@@ -80,9 +115,13 @@ const fs=require('node:fs/promises');
   assert.ok((await bounds(menu)).y >= (await bounds(controls)).height);
   await menu.getByRole('menuitemradio',{name:'Light',exact:true}).click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Burnout logo"]');return img.complete && img.naturalWidth>0 && img.currentSrc.endsWith('/burnout-logo-light.svg');});
+  assert.notDeepEqual(await logo.screenshot(),darkLogo,'theme changes the logo pixels');
+  assert.equal((await bounds(logo)).width,40);
   await theme.click();
   await menu.getByRole('menuitemradio',{name:'Dark',exact:true}).click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.waitForFunction(()=>!document.querySelector('img[alt="Burnout logo"]').currentSrc.endsWith('/burnout-logo-light.svg'));
   const primaryIcon=sidebar.getByRole('link',{name:'Overview'}).locator('svg');
   const center=async locator=>{
     const b=await bounds(locator);
@@ -104,7 +143,9 @@ const fs=require('node:fs/promises');
   assert.equal((await bounds(sidebar)).width,61);
   await expand.click();
   assert.equal((await bounds(sidebar)).width,217);
-  await page.goto('http://127.0.0.1:8394/ui/screens/06.html');
+  await account.click();
+  await profile.getByText('Vishal P.',{exact:true}).waitFor();
+  await profile.getByRole('link',{name:'Settings',exact:true}).click();
   await page.locator('main').getByText('v9.8.7',{exact:true}).waitFor({timeout:2500});
   assert.equal(await controls.getByText('v9.8.7',{exact:true}).count(),0);
   // This original template did not ship a theme-menu controller.

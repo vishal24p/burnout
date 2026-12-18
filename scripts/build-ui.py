@@ -4,6 +4,11 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 ui = root / 'ui'
+# Keep the supplied dark artwork intact and generate the same mark on a light tile.
+logo = (ui / 'assets/burnout-logo.svg').read_text()
+light_logo = re.sub(r'<metadata>.*?</metadata>', '', logo, flags=re.DOTALL)
+light_logo = light_logo.replace('fill="url(#bg)"', 'fill="#f2e6e1"').replace('fill="url(#glow)"', 'fill="url(#glow)" opacity=".35"')
+(ui / 'assets/burnout-logo-light.svg').write_text(light_logo)
 routes = json.loads((root / 'design/routes.json').read_text())
 (ui / 'screens').mkdir(parents=True, exist_ok=True)
 (ui / 'routes.js').write_text('window.burnoutRoutes=' + json.dumps(routes) + ';\n')
@@ -21,6 +26,12 @@ titlebar = (
     '<button type="button" class="burnout-sidebar-toggle" aria-label="Collapse sidebar" '
     'aria-controls="burnout-navigation" aria-expanded="true" title="Collapse sidebar">'
     + icon('panel-left') + '</button>'
+    '<button type="button" class="burnout-account-button" popovertarget="burnout-account" '
+    'aria-label="Account" title="Account">' + icon('circle-user-round') + '</button>'
+    '<section id="burnout-account" popover aria-label="Account">'
+    '<h2>Account</h2><p class="burnout-account-name" hidden></p>'
+    '<a class="burnout-account-settings" href="06.html">' + icon('settings', 16) + 'Settings</a>'
+    '</section>'
     '<div class="burnout-caption" data-tauri-drag-region></div><div class="burnout-theme"></div>'
     + window_action('minimize', 'Minimize', icon('minus', 16))
     + window_action('maximize', 'Maximize', icon('square', 14, 'data-maximize') + icon('copy', 14, 'data-restore'))
@@ -53,7 +64,7 @@ for number in routes.values():
                       text, count=1, flags=re.DOTALL)
     if 'id="sidebar-theme-menu-controller"' not in text:
         text = text.replace('</body>', theme_controller + '</body>', 1)
-    if number == routes['In-frBcgdR']:
+    if number in {'06', '23'}:
         text = text.replace('<h1>Settings</h1>', '<h1>Settings</h1><p class="meta burnout-version" hidden></p>', 1)
     text = re.sub(r'<link[^>]+fonts\.googleapis\.com[^>]*>', '<link rel="stylesheet" href="../fonts/geist.css">', text)
     text = re.sub(r'<link[^>]+api\.fontshare\.com[^>]*>', '<script>window.burnout.loadSwitzer()</script>', text)

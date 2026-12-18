@@ -236,3 +236,29 @@ fn settings_io_errors_are_not_misread_as_corruption() {
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn display_name_round_trips_without_changing_existing_preferences() {
+    use burnout::Preferences;
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("burnout-profile-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("preferences.json");
+    fs::write(
+        &path,
+        r#"{"setup":true,"paused":true,"approved":["example"]}"#,
+    )
+    .unwrap();
+    let mut prefs = Preferences::load(&path).unwrap();
+    assert_eq!(prefs.display_name, None);
+    for invalid in ["   ", "Vishal\u{0000}", &"a".repeat(61)] {
+        assert!(prefs.set_display_name(invalid).is_err());
+        assert_eq!(prefs.display_name, None);
+    }
+    prefs.set_display_name("  விஷால் · Vishal  ").unwrap();
+    prefs.save(&path).unwrap();
+    let restored = Preferences::load(&path).unwrap();
+    assert_eq!(restored.display_name.as_deref(), Some("விஷால் · Vishal"));
+    assert!(restored.setup && restored.paused && restored.approved.contains("example"));
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -106,9 +106,7 @@ html.burnout-native, html.burnout-native body {
   justify-content: center;
 }
 .burnout-native .burnout-theme .sidebar-theme-label,
-.burnout-native .burnout-theme .sidebar-theme-value,
-.burnout-native .burnout-theme .sidebar-theme-icon svg:not(.theme-light) { display: none; }
-.burnout-native .burnout-theme .sidebar-theme-icon svg.theme-light { display: block; }
+.burnout-native .burnout-theme .sidebar-theme-value { display: none; }
 .burnout-native .burnout-theme .sidebar-theme-menu {
   inset: calc(100% + 8px) 0 auto auto;
   width: 160px;
@@ -133,3 +131,76 @@ html.burnout-native, html.burnout-native body {
 .burnout-window-action [data-restore],
 .burnout-window-action[data-maximized="true"] [data-maximize] { display: none; }
 .burnout-window-action[data-maximized="true"] [data-restore] { display: block; }
+
+.burnout-native:not(.burnout-demo) #burnout-navigation a.nav[aria-label="Settings"],
+.burnout-account-button[hidden] { display: none; }
+.burnout-account-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.burnout-account-button:is(:hover, :focus-visible),
+.burnout-titlebar:has(#burnout-account:popover-open) .burnout-account-button {
+  background: var(--theme-hover, var(--raised));
+}
+#burnout-account {
+  inset: 49px auto auto 65px;
+  margin: 0;
+  box-sizing: border-box;
+  width: 280px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 10px 28px #0004;
+}
+#burnout-account h2 { margin: 0; font-size: 14px; }
+.burnout-account-name { margin: 4px 0 0; overflow-wrap: anywhere; }
+.burnout-account-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+  margin-top: 6px;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+.burnout-account-settings:hover { background: var(--theme-hover, var(--raised)); }
+.burnout-name-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: end;
+  text-align: left;
+  width: 100%;
+}
+#burnout-account .burnout-name-form { margin-block: 12px 4px; }
+.op-center > .burnout-name-form { width: min(460px, 100%); }
+.burnout-name-form input,
+.burnout-name-form button {
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+.burnout-name-form input { display: block; width: 100%; margin-top: 4px; background: var(--ground); }
+.burnout-name-form button { background: var(--raised); cursor: pointer; }
+.burnout-name-form button:disabled { opacity: .65; cursor: wait; }
+.burnout-name-status { grid-column: 1 / -1; }
+.burnout-name-status:empty { display: none; }
+.burnout-name-status[role="alert"] { color: var(--theme-error, var(--ink)); }
