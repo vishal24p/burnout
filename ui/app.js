@@ -176,11 +176,12 @@
     throw error;
   });
 
-  function nameForm(onSaved) {
+  function nameForm(onSaved, inline = false) {
     const form = el("form", "burnout-name-form");
-    const field = el("label", null, "Your name");
+    const field = el("label", null, inline ? null : "Your name");
     const input = el("input");
     input.required = true;
+    if (inline) input.setAttribute("aria-label", "Your name");
     input.autocomplete = "name";
     input.name = "name";
     field.append(input);
@@ -215,25 +216,59 @@
     };
     form.addEventListener("submit", event => { event.preventDefault(); void commit(); });
     form.append(field, save, status);
-    const ready = loadProfile().then(name => {
+    const ready = inline ? Promise.resolve(null) : loadProfile().then(name => {
       if (name && !input.value && !input.readOnly) input.value = name;
       return name;
     }).catch(() => null);
-    return {form, commit, ready};
+    return {form, input, save, status, commit, ready};
   }
 
   function wireProfile() {
     const account = document.querySelector("#burnout-account");
-    const identity = account.querySelector(".burnout-account-name");
+    const identity = account.querySelector(".burnout-account-identity");
+    const nameText = identity.querySelector(".burnout-account-name");
+    const pencil = identity.querySelector(".burnout-edit-name");
+    const tooltip = document.querySelector("#burnout-account-tooltip");
+    let savedName;
+    let edit;
     const showName = name => {
-      identity.textContent = name || "";
-      identity.hidden = !name;
+      savedName = name;
+      nameText.textContent = name || "Add your name";
+      tooltip.textContent = name || "Account";
     };
+    const stopEditing = focus => {
+      if (!edit || edit.save.disabled && !focus) return;
+      edit.form.hidden = true;
+      identity.hidden = false;
+      if (focus && account.matches(":popover-open")) pencil.focus();
+    };
+    const refreshName = () => loadProfile().then(showName).catch(() => {});
+    void refreshName();
+    pencil.addEventListener("click", () => {
+      if (!edit) {
+        edit = nameForm(name => { showName(name); stopEditing(true); }, true);
+        const cancel = el("button", null, "Cancel");
+        cancel.type = "button";
+        cancel.onclick = () => { if (!edit.save.disabled) stopEditing(true); };
+        edit.form.insertBefore(cancel, edit.status);
+        edit.form.addEventListener("keydown", event => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!edit.save.disabled) stopEditing(true);
+        });
+        identity.after(edit.form);
+      }
+      edit.status.textContent = "";
+      edit.input.value = savedName || "";
+      identity.hidden = true;
+      edit.form.hidden = false;
+      edit.input.focus();
+      edit.input.select();
+    });
     account.addEventListener("beforetoggle", ({newState}) => {
-      if (newState !== "open" || account.querySelector("form")) return;
-      const edit = nameForm(showName);
-      identity.after(edit.form);
-      edit.ready.then(showName);
+      if (newState === "closed") stopEditing(false);
+      else if (!profile) void refreshName();
     });
     if (page === "21" || page === "39") {
       setupName = nameForm(showName);

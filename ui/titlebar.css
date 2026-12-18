@@ -165,7 +165,45 @@ html.burnout-native, html.burnout-native body {
   box-shadow: 0 10px 28px #0004;
 }
 #burnout-account h2 { margin: 0; font-size: 14px; }
-.burnout-account-name { margin: 4px 0 0; overflow-wrap: anywhere; }
+#burnout-account-tooltip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 65px;
+  box-sizing: border-box;
+  max-width: min(280px, calc(100vw - 80px));
+  padding: 7px 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  background: var(--ink);
+  color: var(--ground);
+  pointer-events: none;
+}
+.burnout-account-button:focus-visible + #burnout-account-tooltip { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .burnout-account-button:hover + #burnout-account-tooltip { display: block; }
+}
+.burnout-titlebar:has(#burnout-account:popover-open) #burnout-account-tooltip { display: none; }
+.burnout-account-identity { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.burnout-account-identity[hidden], #burnout-account form[hidden] { display: none; }
+.burnout-account-name { margin: 0; overflow-wrap: anywhere; }
+.burnout-edit-name {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--secondary);
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.burnout-edit-name:hover, .burnout-edit-name:focus-visible {
+  color: var(--ink);
+  background: var(--theme-hover, var(--raised));
+}
 .burnout-account-settings {
   display: flex;
   align-items: center;
@@ -186,7 +224,7 @@ html.burnout-native, html.burnout-native body {
   text-align: left;
   width: 100%;
 }
-#burnout-account .burnout-name-form { margin-block: 12px 4px; }
+#burnout-account .burnout-name-form { grid-template-columns: minmax(0, 1fr) auto auto; margin-block: 3px 4px; }
 .op-center > .burnout-name-form { width: min(460px, 100%); }
 .burnout-name-form input,
 .burnout-name-form button {
@@ -219,3 +257,8 @@ html.burnout-native, html.burnout-native body {
   gap: 8px;
 }
 .burnout-source-unavailable { color: var(--theme-error, var(--ink)); }
+
+@media (max-width: 819px) {
+  .burnout-native .page-head { flex-wrap: wrap; gap: 12px; }
+  .burnout-native .page-head .filters { flex-wrap: wrap; }
+}

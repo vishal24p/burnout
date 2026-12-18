@@ -1,6 +1,7 @@
 param([string]$Exe = 'desktop/target/release/burnout-desktop.exe')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type @'
@@ -115,6 +116,20 @@ function Click-ScreenPoint([int]$X,[int]$Y) {
     [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
     [BurnoutDesktop]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)
 }
+function Enter-ProfileName([string]$Name) {
+    $nameField = Wait-For { Find-Name 'Your name' ([Windows.Automation.ControlType]::Edit) } 'editable name input'
+    $nameBounds = $nameField.Current.BoundingRectangle
+    if ($nameBounds.IsEmpty) { throw 'The name input has no visible bounds.' }
+    Click-ScreenPoint ([int]($nameBounds.Left + $nameBounds.Width / 2)) ([int]($nameBounds.Top + $nameBounds.Height / 2))
+    [void](Wait-For {
+        $focused = [Windows.Automation.AutomationElement]::FocusedElement
+        $focused -and $focused.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $focused.Current.Name -eq 'Your name'
+    } 'keyboard focus in the name input')
+    $shell.SendKeys('^a')
+    $shell.SendKeys($Name)
+    Invoke-Control 'Save name'
+    [void](Wait-For { (Find-Name 'Name saved.') -or (Find-Name $Name) } 'saved profile')
+}
 function Click-SidebarToggle([string]$Before,[string]$After) {
     [void](Wait-For { Find-Name $Before } $Before)
     Click-ClientPoint 30.5 24.5
@@ -151,6 +166,17 @@ function Save-Window([string]$Filename,[string]$Ready) {
 }
 try {
     [void](Wait-For { $app.MainWindowHandle -ne [IntPtr]::Zero } 'Burnout native window')
+    [void](Wait-For { Find-Name 'Set up Burnout' } 'visible first-run screen')
+    $startup = [BurnoutDesktop+Bounds]::new()
+    $startupSize = [Runtime.InteropServices.Marshal]::SizeOf([type][BurnoutDesktop+Bounds])
+    if ([BurnoutDesktop]::DwmGetWindowAttribute($app.MainWindowHandle,9,[ref]$startup,$startupSize) -ne 0) {
+        throw 'Could not measure Burnout startup bounds.'
+    }
+    $work = [Windows.Forms.Screen]::FromHandle($app.MainWindowHandle).WorkingArea
+    if ($startup.Left -lt $work.Left -or $startup.Top -lt $work.Top -or $startup.Right -gt $work.Right -or $startup.Bottom -gt $work.Bottom) {
+        throw 'Burnout startup window exceeds the usable monitor area.'
+    }
+    Write-Host "Verified startup window stays within the usable desktop before maximizing: $($startup.Right-$startup.Left)x$($startup.Bottom-$startup.Top)."
     [void][BurnoutDesktop]::ShowWindow($app.MainWindowHandle,3)
     $declaredVersion = (Get-Content 'desktop/tauri.conf.json' -Raw | ConvertFrom-Json).version
     $fileInfo = (Get-Item (Resolve-Path $Exe).Path).VersionInfo
@@ -166,17 +192,7 @@ try {
         }
         Write-Host 'Verified clean startup and byte-preserving backup from corrupt preferences.'
     }
-    $nameField = Wait-For { Find-Name 'Your name' ([Windows.Automation.ControlType]::Edit) } 'first-run name input'
-    $nameBounds = $nameField.Current.BoundingRectangle
-    if ($nameBounds.IsEmpty) { throw 'The name input has no visible bounds.' }
-    Click-ScreenPoint ([int]($nameBounds.Left + $nameBounds.Width / 2)) ([int]($nameBounds.Top + $nameBounds.Height / 2))
-    [void](Wait-For {
-        $focused = [Windows.Automation.AutomationElement]::FocusedElement
-        $focused -and $focused.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $focused.Current.Name -eq 'Your name'
-    } 'keyboard focus in the name input')
-    $shell.SendKeys('Burnout Test User')
-    Invoke-Control 'Save name'
-    [void](Wait-For { Find-Name 'Name saved.' } 'saved profile')
+    Enter-ProfileName 'Burnout Test User'
     if ($corruptPrefs -and (Get-Content -LiteralPath $corruptPrefs -Raw | ConvertFrom-Json).display_name -cne 'Burnout Test User') {
         throw 'The profile did not reach the preferences file.'
     }
@@ -199,6 +215,11 @@ try {
     Save-Window '03-overview.png' 'Usage over time'
     Click-ClientPoint 81.5 24.5
     Save-Window '07-account.png' 'Burnout Test User'
+    if (Find-Name 'Your name' ([Windows.Automation.ControlType]::Edit)) { throw 'Account showed the name form before Edit name.' }
+    Invoke-Control 'Edit name'
+    Enter-ProfileName 'Burnout Edited User'
+    [void](Wait-For { Find-Name 'Burnout Edited User' } 'updated account name')
+    Write-Host 'Verified the pencil opens an inline name editor and saves the change.'
     Invoke-Control 'Settings'
     [void](Wait-For { Find-Name "v$declaredVersion" } 'version in Settings')
     Write-Host "Verified that the Windows executable and Settings both report v$declaredVersion."
@@ -260,7 +281,7 @@ try {
     [void][BurnoutDesktop]::SetForegroundWindow($app.MainWindowHandle)
     [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $app.MainWindowHandle } 'foreground after restart')
     Click-ClientPoint 81.5 24.5
-    [void](Wait-For { Find-Name 'Burnout Test User' } 'saved account name after restart')
+    [void](Wait-For { Find-Name 'Burnout Edited User' } 'saved account name after restart')
     Write-Host 'Verified that the display name survives an actual Windows app restart with fresh WebView storage.'
 
 } finally {

@@ -6,7 +6,11 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow,
+};
+
+mod startup_bounds;
 use tauri_plugin_dialog::DialogExt;
 
 struct AppState {
@@ -186,6 +190,36 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
     .map_err(|e| e.to_string())?
 }
 
+fn fit_startup_window(window: &WebviewWindow) -> tauri::Result<()> {
+    let Some(monitor) = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+    else {
+        return Ok(());
+    };
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let (x, y, w, h) = startup_bounds::startup_bounds(
+        area.position.x,
+        area.position.y,
+        area.size.width,
+        area.size.height,
+        scale,
+        (1280, 800),
+    );
+    if w != 0 && h != 0 {
+        window.set_min_size(Some(LogicalSize::new(
+            820.0_f64.min(f64::from(w) / scale),
+            480.0_f64.min(f64::from(h) / scale),
+        )))?;
+        window.set_size(PhysicalSize::new(w, h))?;
+        window.set_position(PhysicalPosition::new(x, y))?;
+    }
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -237,6 +271,12 @@ fn main() {
                 Ok(())
             })() {
                 eprintln!("Burnout started without a tray icon: {err}");
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(err) = fit_startup_window(&window) {
+                    eprintln!("Burnout could not fit the startup window: {err}");
+                }
+                window.show()?;
             }
             Ok(())
         })
