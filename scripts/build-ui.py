@@ -17,7 +17,8 @@ for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()
     text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><link rel="icon" href="../assets/burnout-logo.svg"><script src="../routes.js"></script><script src="../app.js"></script>', 1)
     text = text.replace('</head>', '<link rel="stylesheet" href="../titlebar.css"></head>', 1)
-    text = re.sub(r'<body\b[^>]*>', lambda match: match[0] + titlebar, text, count=1)
+    text, shell_count = re.subn(r'<div class="window-shell"[^>]*>', lambda match: match[0] + titlebar, text, count=1)
+    assert shell_count == 1, f"missing workspace shell in screen {number}"
     text = re.sub(r'<svg\b(?=[^>]*aria-label="burnout logo")[^>]*>.*?</svg>',
                   '<img src="../assets/burnout-logo.svg" alt="Burnout logo" width="36" height="36" style="display:block;flex:none">',
                   text, flags=re.DOTALL|re.IGNORECASE)

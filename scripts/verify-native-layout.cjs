@@ -31,10 +31,24 @@ const fs=require('node:fs/promises');
     const css = getComputedStyle(el);
     return [css.paddingTop,css.paddingLeft,css.paddingRight,css.paddingBottom,css.gap];
   });
-  assert.deepEqual(outer,['8px','0px','0px','0px','8px'],'desktop keeps the top and panel gaps but no outer side or bottom padding');
-  assert.equal(layout.bar,0,'the real desktop window already has a title bar');
+  assert.deepEqual(outer.slice(1,4),['0px','0px','0px'],'desktop stays flush on the outer sides and bottom');
+  assert.equal(layout.bar,0,'the reference chrome must replace the old mock title bar');
   assert.ok(layout.main>=layout.sidebar,'main content must sit to the right of the sidebar');
-  const controls=page.locator('.burnout-titlebar');
+  const controls=page.locator('.window-shell > .burnout-titlebar');
+  assert.equal(await controls.count(),1,'the controls belong to the workspace shell, not a separate strip');
+  const chrome=await controls.evaluate(el=>{
+    const shell=el.parentElement, sidebar=shell.querySelector('aside'), main=shell.querySelector('main');
+    const h=el.getBoundingClientRect(), m=main.getBoundingClientRect();
+    const control=el.querySelector('[data-window-action="close"]').getBoundingClientRect();
+    return {
+      shared:getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(sidebar).backgroundColor==='rgba(0, 0, 0, 0)',
+      divider:getComputedStyle(el).borderBottomWidth,
+      aligned:m.top===h.bottom && control.right===innerWidth,
+      rounded:parseFloat(getComputedStyle(main).borderTopLeftRadius)>0,
+      bottom:m.bottom===innerHeight,
+    };
+  });
+  assert.deepEqual(chrome,{shared:true,divider:'0px',aligned:true,rounded:true,bottom:true});
   assert.equal(await controls.count(),1,'one custom titlebar must be present');
   await controls.getByText('v9.8.7',{exact:true}).waitFor({timeout:2500});
   assert.equal(windowConfig.decorations,false,'Windows titlebar must be disabled');

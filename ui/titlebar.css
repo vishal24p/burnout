@@ -1,17 +1,30 @@
 .burnout-titlebar { display: none; }
-.burnout-native .burnout-titlebar {
-  height: 36px;
-  display: flex;
-  background: var(--ground);
-  color: var(--secondary);
-  border-bottom: 1px solid var(--line);
-  user-select: none;
-}
 .burnout-native body > div:has(+ .window-shell) { display: none !important; }
 .burnout-native .window-shell {
-  height: calc(100dvh - 36px) !important;
-  padding-inline: 0 !important;
-  padding-bottom: 0 !important;
+  --toolbar-height: 48px;
+  position: relative;
+  box-sizing: border-box;
+  height: 100dvh !important;
+  padding: var(--toolbar-height) 0 0 !important;
+  gap: 0 !important;
+  background: var(--material);
+}
+.burnout-native .burnout-titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--toolbar-height);
+  display: flex;
+  color: var(--ink);
+  user-select: none;
+}
+.burnout-native .window-shell > aside {
+  background: transparent !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+}
+.burnout-native .window-shell > main {
+  background: var(--ground);
+  border-radius: 20px 20px 0 0;
 }
 .burnout-caption {
   display: flex;
@@ -23,7 +36,7 @@
 }
 .burnout-caption > * { pointer-events: none; }
 .burnout-window-action {
-  height: 35px;
+  height: 100%;
   width: 46px;
   flex: none;
   display: grid;
