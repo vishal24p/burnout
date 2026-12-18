@@ -11,6 +11,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            desktop -> target
       - run: python scripts/build-ui.py
       - run: cargo test --locked
       - run: cargo build --manifest-path desktop/Cargo.toml --release
@@ -18,3 +23,13 @@ jobs:
         with:
           name: Burnout-Windows
           path: desktop/target/release/burnout-desktop.exe
+      - name: Capture native Burnout desktop
+        shell: powershell
+        run: .\scripts\capture-native-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Burnout-desktop-screenshots
+          path: desktop-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14

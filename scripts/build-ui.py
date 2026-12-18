@@ -9,7 +9,10 @@ routes = json.loads((root / 'design/routes.json').read_text())
 (ui / 'routes.js').write_text('window.burnoutRoutes=' + json.dumps(routes) + ';\n')
 for number in routes.values():
     text = (root / 'design' / f'{number}.html').read_text()
-    text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><script src="../routes.js"></script><script src="../app.js"></script>', 1)
+    text = text.replace('<head>', '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Burnout</title><link rel="icon" href="../assets/burnout-logo.svg"><script src="../routes.js"></script><script src="../app.js"></script>', 1)
+    text = re.sub(r'<svg\b(?=[^>]*aria-label="burnout logo")[^>]*>.*?</svg>',
+                  '<img src="../assets/burnout-logo.svg" alt="Burnout logo" width="36" height="36" style="display:block;flex:none">',
+                  text, flags=re.DOTALL|re.IGNORECASE)
     text = re.sub(r'<link[^>]+fonts\.googleapis\.com[^>]*>', '<link rel="stylesheet" href="../fonts/geist.css">', text)
     text = re.sub(r'<link[^>]+api\.fontshare\.com[^>]*>', '<script>window.burnout.loadSwitzer()</script>', text)
     if number in {'01', '02', '03', '04', '05', '07', '08', '09', '10'}:

@@ -1,0 +1,115 @@
+param([string]$Exe = 'desktop/target/release/burnout-desktop.exe')
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class BurnoutDesktop {
+  [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left,Top,Right,Bottom; }
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr handle, out Bounds bounds);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle,int mode);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+}
+'@
+[void][BurnoutDesktop]::SetProcessDPIAware()
+$output = Join-Path $PWD 'desktop-screenshots'
+$fixture = Join-Path $env:RUNNER_TEMP ('burnout-fixture-' + [guid]::NewGuid())
+$dir = New-Item -ItemType Directory -Path (Join-Path $fixture 'sessions') -Force
+[void](New-Item -ItemType Directory -Path $output -Force)
+$env:CODEX_HOME = $fixture
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $fixture 'webview'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$data = @(
+    @('Paperroom','58e31901',0,'gpt-5.2',1483100),
+    @('Paperroom','58e31902',1,'gpt-5.2-codex',882938),
+    @('Paperroom','58e31903',4,'gpt-5.2',423578),
+    @('Faultpath','93ec5011',2,'gpt-5.2-codex',927437),
+    @('Faultpath','93ec5012',5,'gpt-5.2',1172435)
+)
+foreach($row in $data) {
+    $timestamp = (Get-Date).Date.AddHours(12).AddDays(-$row[2]).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $records = @(
+        @{type='session_meta';timestamp=$timestamp;payload=@{id=$row[1];cwd=('C:\Projects\'+$row[0]);timestamp=$timestamp}},
+        @{type='turn_context';payload=@{model=$row[3];effort='medium'}},
+        @{type='event_msg';payload=@{type='token_count';info=@{total_token_usage=@{total_tokens=$row[4]}}}}
+    )
+    $lines = foreach($record in $records) { $record | ConvertTo-Json -Compress -Depth 9 }
+    [IO.File]::WriteAllText((Join-Path $dir.FullName ($row[1]+'.jsonl')),($lines -join "`n")+"`n",$utf8)
+}
+$app = Start-Process (Resolve-Path $Exe).Path -PassThru
+$shell = New-Object -ComObject WScript.Shell
+function Wait-For([scriptblock]$Probe,[string]$Label) {
+    for($i=0;$i -lt 120;$i++){
+        $app.Refresh()
+        if($app.HasExited) { throw "Burnout exited before ${Label}: $($app.ExitCode)" }
+        $value = & $Probe
+        if($value){return $value}
+        Start-Sleep -Milliseconds 250
+    }
+    throw "Timed out waiting for $Label."
+}
+function Find-Name([string]$Name) {
+    try {
+        $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+        $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Name)
+        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)
+        foreach($el in $found) { if(-not $el.Current.IsOffscreen) { return $el } }
+    } catch [Windows.Automation.ElementNotAvailableException] {}
+}
+function Invoke-Control([string]$Name) {
+    $el = Wait-For { Find-Name $Name } $Name
+    $pattern=$null
+    if (-not $el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        throw "$Name did not expose an invokable control."
+    }
+    $pattern.Invoke()
+}
+function Save-Window([string]$Filename,[string]$Ready) {
+    [void](Wait-For { Find-Name $Ready } $Ready)
+    [void]$shell.AppActivate($app.Id)
+    [void][BurnoutDesktop]::SetForegroundWindow($app.MainWindowHandle)
+    [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $app.MainWindowHandle } 'foreground Burnout window')
+    Start-Sleep -Milliseconds 300
+    if ([BurnoutDesktop]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Burnout is no longer the foreground window.' }
+    $bounds = [BurnoutDesktop+Bounds]::new()
+    if(-not [BurnoutDesktop]::GetWindowRect($app.MainWindowHandle,[ref]$bounds)) { throw 'Could not find window bounds.' }
+    $w = $bounds.Right-$bounds.Left; $h = $bounds.Bottom-$bounds.Top
+    if($w -lt 820 -or $h -lt 480) { throw "Unexpected native bounds: ${w}x${h}" }
+    $bitmap = [Drawing.Bitmap]::new($w,$h)
+    try {
+        $g = [Drawing.Graphics]::FromImage($bitmap)
+        try { $g.CopyFromScreen($bounds.Left,$bounds.Top,0,0,[Drawing.Size]::new($w,$h)) }
+        finally { $g.Dispose() }
+        $colors = [Collections.Generic.HashSet[int]]::new()
+        for($x=20;$x -lt $w-20;$x+=17){
+            for($y=35;$y -lt $h-20;$y+=17){ [void]$colors.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+        }
+        if($colors.Count -lt 10){ throw 'Desktop capture is blank or locked.' }
+        $bitmap.Save((Join-Path $output $Filename),[Drawing.Imaging.ImageFormat]::Png)
+        Write-Host "Captured ${Filename}: ${w}x${h} in process $($app.Id)."
+    } finally { $bitmap.Dispose() }
+}
+try {
+    [void](Wait-For { $app.MainWindowHandle -ne [IntPtr]::Zero } 'Burnout native window')
+    [void][BurnoutDesktop]::ShowWindow($app.MainWindowHandle,3)
+    Save-Window '01-first-launch.png' 'Set up Burnout'
+    Invoke-Control 'Start monitoring'
+    for($i=0;$i -lt 2;$i++){
+        Invoke-Control 'Review monitoring'
+        Invoke-Control 'Allow monitoring'
+        Start-Sleep -Milliseconds 1200
+    }
+    Save-Window '02-projects.png' 'Projects'
+    Invoke-Control 'Overview'
+    Save-Window '03-overview.png' 'Usage over time'
+    Invoke-Control 'Settings'
+    Save-Window '04-settings.png' 'Data sources'
+} finally {
+    @('Actual Burnout Windows application window on a hosted runner.', 'Sample projects and telemetry only. Switzer is not installed on this runner.') | Set-Content (Join-Path $output 'capture-notes.txt')
+    if(-not $app.HasExited) { Stop-Process -Id $app.Id }
+}
