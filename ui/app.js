@@ -36,10 +36,16 @@
   let lastData;
   let refreshRender;
   let projectTemplate;
+  const hasDate = timestamp => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.exec(timestamp);
+    if (!match || Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] || 0) > 59 || !Number.isFinite(Date.parse(timestamp))) return false;
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]);
+  };
   const projectRows = data => Object.entries(data.usage.projects).map(([path, sessions]) => ({
     name: basename(path), path, id: path,
-    sessions: sessions.filter(s=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s.timestamp)).map(s => ({
-      id:s.id, n: "Session " + s.id.slice(0, 8), date: s.timestamp.slice(0,10), t: s.timestamp.slice(11,16),
+    sessions: sessions.map(s => ({
+      id:s.id, n: "Session " + s.id.slice(0, 8), date: hasDate(s.timestamp) ? s.timestamp.slice(0,10) : "Unknown date", t: hasDate(s.timestamp) ? s.timestamp.slice(11,16) : "",
       state: s.partial ? "Partial telemetry" : "Recorded",
       rows: s.usage.map(u => ["Unknown role", u.model, u.effort, u.tokens / 1000, 0])
     }))
@@ -53,16 +59,26 @@
     try { await invoke("change", {op, path: path ?? null}); snapshot = null; return true; }
     catch (e) { fail(e); return false; }
   };
+  let approvalHandlers;
   function approval(path) {
     const modal = document.querySelector("#project-approval-dialog");
     if (!modal || !window.burnoutProjectApproval) return;
+    approvalHandlers?.abort();
+    approvalHandlers = new AbortController();
     window.burnoutProjectApproval.show({id:path, name:basename(path)});
     ["#approval-approve", "#approval-ignore"].forEach((id, i) => {
       const button = modal.querySelector(id);
       button.addEventListener("click", async event => {
         event.stopImmediatePropagation();
-        if (await action(i ? "ignore" : "approve", path)) route("02");
-      }, {capture: true, once:true});
+        const buttons = modal.querySelectorAll("#approval-approve, #approval-ignore");
+        if (button.disabled) return;
+        buttons.forEach(control => { control.disabled = true; });
+        try {
+          if (await action(i ? "ignore" : "approve", path)) route("02");
+        } finally {
+          buttons.forEach(control => { control.disabled = false; });
+        }
+      }, {capture: true, signal:approvalHandlers.signal});
     });
   }
 
@@ -162,6 +178,22 @@
         review.onclick = () => approval(path);
         row.append(review);
         rows.push(row);
+      }
+      const undated = projects.flatMap(p => p.sessions.filter(s => s.date === "Unknown date").map(s => ({p, s})))
+        .filter(({p}) => !query || (p.name + " " + p.path).toLowerCase().includes(query));
+      if (undated.length) {
+        const section = el("section", "panel");
+        section.append(el("h2", "subheading", "Sessions with unknown date"));
+        section.append(el("p", "meta", "Excluded from date-range totals."));
+        for (const {p, s} of undated) {
+          const details = el("details", "role-usage");
+          details.append(el("summary", null, `${p.name} · ${s.n} · ${tok(sum(s.rows)[0])} · Unknown date · ${s.state}`));
+          for (const [role, model, effort, tokens] of s.rows) {
+            details.append(el("p", "model-row", `${role} · ${model} · ${effort} · ${tok(tokens)}`));
+          }
+          section.append(details);
+        }
+        rows.push(section);
       }
       empty.textContent = query ? "No matching projects" : "No approved projects yet";
       empty.hidden = rows.length !== 0;

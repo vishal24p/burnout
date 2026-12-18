@@ -28,6 +28,7 @@ Open `http://127.0.0.1:8394/ui/`. The browser preview uses the Doop example data
 ## Verify
 
 - `cargo test --locked` covers cumulative counters, malformed and large records, approvals, pause, cache hits, corrupt preferences recovery, atomic replacement, deterministic duplicate handling, and preserving the source after clearing history.
+- `cargo test --locked --manifest-path desktop/Cargo.toml` runs the desktop crate tests, including startup window bounds.
 - `node scripts/verify-ui.cjs` uses Playwright (development only) with the preview server on port 8394. Set `CHROMIUM` to a Chromium executable. The live-UI test uses fake desktop IPC and synthetic values.
 - The included Windows workflow builds the desktop release. Overview, Projects and Settings also matched the supplied HTML pixel-for-pixel in a 1280×800 Chromium comparison with the same local fonts and Switzer disabled on both sides. Browser tests do not substitute for a Windows WebView2 smoke test.
 
@@ -38,4 +39,4 @@ python scripts/benchmark-fixture.py /tmp/burnout-fixture
 cargo run --locked --release --bin burnout-bench -- /tmp/burnout-fixture
 ```
 
-A Linux release benchmark over 500 synthetic JSONL files (~40 MiB on disk, 2,250,000 recorded tokens) took about 258–311 ms for the first scan with warm filesystem cache and 1–7 ms for unchanged rescans. It peaked around 6 MiB RSS across three launches. That measures the Rust indexer only, not WebView2, Windows startup, or an improvement over an earlier app. Measure the entire process tree on Windows separately.
+Each scan reads and fingerprints session files to detect changes even when their size and modification time are unchanged. Unchanged files are not parsed again. Measure scan time on the target machine, since it depends on file sizes and storage speed.

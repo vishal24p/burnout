@@ -1,11 +1,12 @@
 [package]
 name = "burnout"
-version = "0.1.10"
+version = "0.1.11"
 edition = "2024"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
 
 [profile.release]
 lto = "thin"

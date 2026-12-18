@@ -35,17 +35,39 @@ const origin=process.env.BURNOUT_FIXTURE_URL || 'http://127.0.0.1:8394';
     await live.addInitScript(()=>{
       window.__TAURI_INTERNALS__={invoke:async (cmd,args)=>{
         const path='C:/fixture/My Project', allowed=localStorage.getItem('approved')==='1';
-        if(cmd==='change'&&args.op==='approve'){localStorage.setItem('approved','1');return null}
-        return {setup:true,sourceAvailable:!location.search.includes('missing'),usage:{pending:allowed?[]:[path],projects:allowed?{[path]:[
+        if(cmd==='change'&&(args.op==='approve'||args.op==='ignore')){await new Promise(resolve=>setTimeout(resolve,300));localStorage.setItem('chosenPath',args.path);localStorage.setItem('chosenOp',args.op);localStorage.setItem('approved','1');return null}
+        return {setup:true,sourceAvailable:!location.search.includes('missing'),usage:{pending:allowed?[]:['C:/fixture/Other Project',path],projects:allowed?{[path]:[
           {id:'test-1234',timestamp:new Date().toISOString(),usage:[{model:'fixture-model',effort:'high',tokens:19240}],partial:false},
+          {id:'undated-1',timestamp:'',usage:[{model:'undated-model',effort:'medium',tokens:5000}],partial:true},
+          {id:'invalid-1',timestamp:'2026-02-30T12:00:00Z',usage:[{model:'fixture-model',effort:'high',tokens:3000}],partial:false},
+          {id:'garbage-1',timestamp:'2026-01-01T12:00garbage',usage:[{model:'fixture-model',effort:'high',tokens:2000}],partial:false},
+          {id:'seconds-1',timestamp:'2026-01-01T12:00:99Z',usage:[{model:'fixture-model',effort:'high',tokens:1000}],partial:false},
         ]}:{}}};
       }};
     });
     await live.goto(origin+'/ui/screens/02.html',{waitUntil:'domcontentloaded'});
-    await live.getByRole('button',{name:'Review monitoring'}).click();
-    await live.locator('#approval-approve').click();
+    await live.getByRole('button',{name:'Review monitoring'}).first().click();
+    await live.locator('#approval-close').click();
+    await live.getByRole('button',{name:'Review monitoring'}).last().click();
+    const approvedNavigation = live.waitForEvent('framenavigated', frame => frame === live.mainFrame());
+    await live.locator('#approval-approve').click({noWaitAfter:true});
+    assert.equal(await live.locator('#approval-ignore').isDisabled(),true);
+    await approvedNavigation;
+    assert.equal(await live.evaluate(() => localStorage.getItem('chosenPath')), 'C:/fixture/My Project');
+    assert.equal(await live.evaluate(() => localStorage.getItem('chosenOp')), 'approve');
     const projectRow = live.getByRole('link',{name:/My Project/});
     await projectRow.waitFor();
+    const undated = live.getByRole('heading',{name:'Sessions with unknown date'}).locator('..');
+    assert.match(await undated.textContent(), /undated-/);
+    assert.match(await undated.textContent(), /invalid-/);
+    assert.match(await undated.textContent(), /garbage-/);
+    assert.match(await undated.textContent(), /seconds-/);
+    assert.match(await undated.textContent(), /Excluded from date-range totals/);
+    const unknownSession = undated.locator('details').filter({hasText:'undated-'});
+    await unknownSession.locator('summary').click();
+    assert.match(await unknownSession.textContent(), /Partial telemetry/);
+    assert.equal(await unknownSession.getByText(/undated-model · medium · 5K/).isVisible(), true);
+    assert.equal(await projectRow.locator('[data-val="sessions"]').textContent(), '1');
     for (const width of [1534, 820]) {
       await live.setViewportSize({width,height:800});
       const metrics = await projectRow.evaluate(row => {
@@ -85,5 +107,15 @@ const origin=process.env.BURNOUT_FIXTURE_URL || 'http://127.0.0.1:8394';
     }
     assert.deepEqual(errors,[]);
     console.log('Live UI with test IPC: approval, real project data, and unknown allowance passed.');
+    await live.evaluate(() => localStorage.clear());
+    await live.goto(origin+'/ui/screens/02.html');
+    await live.getByRole('button',{name:'Review monitoring'}).first().click();
+    await live.locator('#approval-close').click();
+    await live.getByRole('button',{name:'Review monitoring'}).last().click();
+    const ignoredNavigation = live.waitForEvent('framenavigated', frame => frame === live.mainFrame());
+    await live.locator('#approval-ignore').click();
+    await ignoredNavigation;
+    assert.equal(await live.evaluate(() => localStorage.getItem('chosenPath')), 'C:/fixture/My Project');
+    assert.equal(await live.evaluate(() => localStorage.getItem('chosenOp')), 'ignore');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

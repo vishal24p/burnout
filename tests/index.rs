@@ -33,6 +33,18 @@ fn incomplete_rollout_is_not_a_project() {
 }
 
 #[test]
+fn malformed_event_payload_marks_session_partial_and_keeps_later_usage() {
+    let input = concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/project\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":123}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":17}}}}\n",
+    );
+    let session = parse(Cursor::new(input)).unwrap().unwrap();
+    assert!(session.partial);
+    assert_eq!(session.total(), 17);
+}
+
+#[test]
 fn approvals_and_incremental_rescans_do_not_expose_unapproved_usage() {
     use burnout::{Index, Preferences};
     use std::fs;
@@ -91,11 +103,92 @@ fn sandbox(label: &str) -> std::path::PathBuf {
     path
 }
 
+#[test]
+fn same_length_rewrite_with_restored_timestamp_is_rescanned() {
+    let home = sandbox("same-metadata");
+    let dir = home.join("sessions");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("session.jsonl");
+    std::fs::write(&path, rollout("one", "/project", 10)).unwrap();
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let mut prefs = burnout::Preferences::default();
+    prefs.approved.insert("/project".into());
+    let mut index = burnout::Index::default();
+    assert_eq!(
+        index.scan(&home, &prefs).unwrap().projects["/project"][0].total(),
+        10
+    );
+    assert_eq!(index.scan(&home, &prefs).unwrap().reparsed, 0);
+    std::fs::write(&path, rollout("one", "/project", 99)).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(modified))
+        .unwrap();
+    let result = index.scan(&home, &prefs).unwrap();
+    assert_eq!(result.reparsed, 1);
+    assert_eq!(result.projects["/project"][0].total(), 99);
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn scan_reports_directories_beyond_depth_limit() {
+    let home = sandbox("depth-limit");
+    let mut dir = home.join("sessions");
+    for _ in 0..9 {
+        dir.push("nested");
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("session.jsonl"), rollout("deep", "/deep", 10)).unwrap();
+    let snapshot = burnout::Index::default()
+        .scan(&home, &burnout::Preferences::default())
+        .unwrap();
+    assert_eq!(snapshot.errors, 1);
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 fn rollout(id: &str, cwd: &str, tokens: u64) -> String {
     serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":cwd}}).to_string()
         + "\n"
         + &serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":tokens}}}}).to_string()
         + "\n"
+}
+
+#[cfg(windows)]
+#[test]
+fn changed_unreadable_rollout_does_not_expose_cached_session() {
+    use burnout::{Index, Preferences};
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+
+    let home = sandbox("unreadable-rollout");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    let path = home.join("sessions/session.jsonl");
+    fs::write(&path, rollout("one", "/project", 10)).unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/project".into());
+    let mut index = Index::default();
+    assert_eq!(
+        index.scan(&home, &prefs).unwrap().projects["/project"][0].total(),
+        10
+    );
+    fs::write(&path, rollout("one", "/project", 100)).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    let snapshot = index.scan(&home, &prefs).unwrap();
+    assert!(snapshot.errors > 0);
+    assert!(
+        snapshot.projects.is_empty(),
+        "unreadable file retained stale session"
+    );
+    drop(lock);
+    let recovered = index.scan(&home, &prefs).unwrap();
+    assert_eq!(recovered.errors, 0);
+    assert_eq!(recovered.projects["/project"][0].total(), 100);
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]

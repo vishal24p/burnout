@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
+use sha2::{Digest, Sha256};
 
 #[derive(Deserialize)]
 struct Envelope<'a> {
@@ -19,6 +20,19 @@ use std::{
 };
 
 const MAX_LINE: usize = 1024 * 1024;
+
+struct HashingReader<R> {
+    inner: R,
+    hash: Sha256,
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buf)?;
+        self.hash.update(&buf[..count]);
+        Ok(count)
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Usage {
@@ -78,6 +92,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         };
         if kind == Some("event_msg") {
             let Ok(event) = serde_json::from_str::<Envelope>(raw.get()) else {
+                s.partial = true;
                 continue;
             };
             if event.kind.as_deref() != Some("token_count") {
@@ -142,7 +157,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
 
 #[derive(Default)]
 pub struct Index {
-    files: HashMap<PathBuf, (u64, Option<SystemTime>, Option<Session>)>,
+    files: HashMap<PathBuf, ([u8; 32], Option<Session>)>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -261,27 +276,49 @@ impl Index {
                             continue;
                         };
                         let path = entry.path();
-                        if kind.is_dir() && depth < 8 {
-                            dirs.push((path, depth + 1));
+                        if kind.is_dir() {
+                            if depth < 8 {
+                                dirs.push((path, depth + 1));
+                            } else {
+                                errors += 1;
+                            }
                         } else if kind.is_file()
                             && path.extension().is_some_and(|ext| ext == "jsonl")
                         {
-                            let Ok(meta) = entry.metadata() else {
-                                errors += 1;
-                                continue;
-                            };
-                            let (len, modified) = (meta.len(), meta.modified().ok());
-                            if !self.files.get(&path).is_some_and(|old| {
-                                modified.is_some() && old.0 == len && old.1 == modified
-                            }) {
-                                match fs::File::open(&path).and_then(|f| parse(BufReader::new(f))) {
-                                    Ok(s) => {
-                                        self.files.insert(path.clone(), (len, modified, s));
-                                        reparsed += 1;
+                            let fingerprint = (|| -> io::Result<[u8; 32]> {
+                                let mut file = fs::File::open(&path)?;
+                                let mut hash = Sha256::new();
+                                io::copy(&mut file, &mut hash)?;
+                                Ok(hash.finalize().into())
+                            })();
+                            match fingerprint {
+                                Ok(digest) => {
+                                    if !self.files.get(&path).is_some_and(|old| old.0 == digest) {
+                                        let parsed = (|| -> io::Result<_> {
+                                            let mut reader = BufReader::new(HashingReader {
+                                                inner: fs::File::open(&path)?,
+                                                hash: Sha256::new(),
+                                            });
+                                            let session = parse(&mut reader)?;
+                                            let parsed_digest: [u8; 32] =
+                                                reader.into_inner().hash.finalize().into();
+                                            Ok((parsed_digest, session))
+                                        })();
+                                        match parsed {
+                                            Ok((parsed_digest, s)) => {
+                                                self.files.insert(path.clone(), (parsed_digest, s));
+                                                reparsed += 1;
+                                            }
+                                            Err(_) => {
+                                                errors += 1;
+                                                self.files.remove(&path);
+                                            }
+                                        }
                                     }
-                                    Err(_) => {
-                                        errors += 1;
-                                    }
+                                }
+                                Err(_) => {
+                                    errors += 1;
+                                    self.files.remove(&path);
                                 }
                             }
                             current.insert(path);
@@ -293,7 +330,7 @@ impl Index {
         }
         let mut conflicting_sessions = 0;
         let mut by_id = BTreeMap::<&str, Option<(&Path, &Session)>>::new();
-        for (path, (_, _, session)) in &self.files {
+        for (path, (_, session)) in &self.files {
             let Some(s) = session else {
                 continue;
             };
@@ -355,7 +392,7 @@ impl Index {
         prefs.forgotten.extend(
             self.files
                 .values()
-                .filter_map(|(_, _, s)| s.as_ref().map(|s| s.id.clone())),
+                .filter_map(|(_, s)| s.as_ref().map(|s| s.id.clone())),
         );
     }
 }
