@@ -1,0 +1,40 @@
+name: Capture Burnout on Windows
+on:
+  push:
+    paths:
+      - '.github/workflows/windows-screenshots.yml'
+      - 'scripts/capture-windows.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Wait for the verified source Windows build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 50258473320 --repo "${{ github.repository }}" --exit-status --interval 10
+      - uses: actions/download-artifact@v4
+        with:
+          name: Burnout-Windows
+          path: compiled-windows
+          repository: ${{ github.repository }}
+          run-id: 50258473320
+          github-token: ${{ github.token }}
+      - name: Capture the native app with synthetic usage
+        run: node scripts/capture-windows.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Burnout-desktop-screenshots
+          path: desktop-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
