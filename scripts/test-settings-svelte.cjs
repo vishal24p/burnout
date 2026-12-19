@@ -9,7 +9,7 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     const page = await browser.newPage();
     await page.addInitScript(() => {
       const flag = (key) => sessionStorage.getItem(key) === "yes";
-      window.__TAURI__ = { app: { getVersion: async () => "0.1.18" } };
+      window.__TAURI__ = { app: { getVersion: async () => "0.1.19" } };
       window.__TAURI_INTERNALS__ = { invoke: async (cmd, { op } = {}) => {
         if (cmd === "profile_name") return "Fixture Account";
         if (cmd === "snapshot") return {
@@ -40,7 +40,7 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     const text = (value) => page.getByText(value, { exact: true });
 
     await page.goto(base + "06");
-    await text("v0.1.18").waitFor();
+    await text("v0.1.19").waitFor();
     await text("Session folder cannot be read.").waitFor();
     await page.evaluate(() => { window.sameDocument = true; });
     await button("Choose folder").click();
@@ -68,7 +68,7 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await account.getByRole("link", { name: "Settings", exact: true }).click();
     await button("Resume monitoring").waitFor();
     assert.equal(page.url(), base + "06", "Account Settings must open canonical Settings even while paused");
-    await text("v0.1.18").waitFor();
+    await text("v0.1.19").waitFor();
     await button("Resume monitoring").click();
     await page.waitForURL(base + "06");
 
