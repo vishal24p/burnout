@@ -23,7 +23,7 @@ Recorded token history, estimated credits, and current account limits are distin
 
 ## Design references
 
-The original Doop artboards are kept in `design/` for visual review only. The previous HTML preview app and generator are not part of this branch. The production frontend is compiled from `frontend/src`; its HTML entry files only load the Svelte bundle. All Geist and Geist Mono WOFF2 subsets are included under the SIL Open Font License. Install [Switzer from Fontshare](https://www.fontshare.com/fonts/switzer) if you want the original offline heading face; the app falls back to bundled Geist.
+The original artboards are available on the linked Doop canvas. Local HTML exports under `design/` are ignored and are not needed to build the app. The production frontend is compiled from `frontend/src`; its HTML entry files only load the Svelte bundle. All Geist and Geist Mono WOFF2 subsets are included under the SIL Open Font License. Install [Switzer from Fontshare](https://www.fontshare.com/fonts/switzer) if you want the original offline heading face; the app falls back to bundled Geist.
 
 ## Verify
 

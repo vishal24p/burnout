@@ -7,3 +7,6 @@
 /artifacts/
 /ui/assets/burnout-logo-light.svg
 /frontend/node_modules/
+
+# Doop HTML exports are references, not frontend source.
+/design/*.html
