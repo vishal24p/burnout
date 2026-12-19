@@ -98,6 +98,11 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       refresh.boundingBox(),
     ]);
     assert.ok(refreshBox.x >= accountBox.x + accountBox.width && refreshBox.x - (accountBox.x + accountBox.width) < 16);
+    // Mirror the native smoke test's 900px restored window.
+    await page.setViewportSize({ width: 900, height: 600 });
+    assert.equal(await page.evaluate(() =>
+      document.elementFromPoint(innerWidth / 2, 24)?.hasAttribute("data-tauri-drag-region")
+    ), true, "native smoke coordinates must hit the drag region, not a control");
     await page.evaluate(() => window.beforeRefresh = true);
     await Promise.all([page.waitForEvent("framenavigated"), refresh.click()]);
     await query.waitFor({ timeout: 5000 });

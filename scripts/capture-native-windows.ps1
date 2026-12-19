@@ -293,7 +293,15 @@ try {
     [void](Wait-For { [BurnoutDesktop]::GetForegroundWindow() -eq $handle } 'foreground Burnout titlebar')
     $from = [BurnoutDesktop+Bounds]::new()
     if(-not [BurnoutDesktop]::GetWindowRect($handle,[ref]$from)) { throw 'Could not locate the Burnout drag region.' }
-    $x=$from.Left+130; $y=$from.Top+17
+    # The leading toolbar now includes Refresh. Start in the empty caption,
+    # at the client midpoint and halfway down the 49 CSS px title bar.
+    $client = [BurnoutDesktop+Bounds]::new()
+    if (-not [BurnoutDesktop]::GetClientRect($handle,[ref]$client)) { throw 'Could not read the Burnout client bounds.' }
+    $caption = [BurnoutDesktop+Point]::new()
+    $caption.X = [int](($client.Right - $client.Left) / 2)
+    $caption.Y = [int](24 * [BurnoutDesktop]::GetDpiForWindow($handle) / 96.0)
+    if (-not [BurnoutDesktop]::ClientToScreen($handle,[ref]$caption)) { throw 'Could not locate the Burnout drag region.' }
+    $x=$caption.X; $y=$caption.Y
     [void][BurnoutDesktop]::SetCursorPos($x,$y)
     [BurnoutDesktop]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
     try {
