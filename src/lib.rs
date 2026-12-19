@@ -658,12 +658,14 @@ impl Index {
                                             }
                                             Err(_) => {
                                                 errors += 1;
+                                                self.files.remove(&path);
                                             }
                                         }
                                     }
                                 }
                                 Err(_) => {
                                     errors += 1;
+                                    self.files.remove(&path);
                                 }
                             }
                             current.insert(path);
@@ -672,10 +674,11 @@ impl Index {
                 }
             }
             if !source_readable && errors == 0 {
+                // Both roots vanished. Keep the last view, but mark it incomplete.
                 errors = 1;
-            }
-            // A partial or disconnected scan is not proof that cached files vanished.
-            if errors == 0 {
+            } else {
+                // Once any source is enumerated, unseen or unreadable files are not
+                // evidence of current usage. Access errors must not keep stale records.
                 self.files.retain(|p, _| current.contains(p));
             }
         }
