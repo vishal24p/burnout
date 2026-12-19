@@ -397,7 +397,7 @@ export function initializeDesktop(screens) {
       const target = event.target.closest("[data-doop-action]");
       if (!target) return;
       const [kind, id] = (target.dataset.doopAction || "").split(":");
-      if (kind !== "navigate" || !screens[id]) return;
+      if (kind !== "navigate") return;
       event.preventDefault();
       if (live) {
         const label = target.textContent.trim();
@@ -452,7 +452,8 @@ export function initializeDesktop(screens) {
           return;
         }
       }
-      route(screens[id]);
+      // Native actions above can originate from preview-only Doop routes.
+      if (screens[id]) route(screens[id]);
     },
     true,
   );
