@@ -107,7 +107,11 @@
 <section aria-labelledby={id} aria-busy={loading}>
   <header>
     <h2 id={id}>Usage limits</h2>
-    {#if plan}<span class="plan">{plan[0].toUpperCase() + plan.slice(1)} plan</span>{/if}
+    {#if plan}
+      <span class="plan">{plan[0].toUpperCase() + plan.slice(1)} plan</span>
+    {:else if loading && !windows.length}
+      <span class="placeholder placeholder-plan" aria-hidden="true"></span>
+    {/if}
   </header>
 
   {#if windows.length}
@@ -147,15 +151,30 @@
         </div>
       {/each}
     </div>
+  {:else if loading}
+    <p class="loading-caption" role="status">Checking usage limits…</p>
+    <div class="windows quota-skeleton" aria-hidden="true">
+      {#each { length: 2 } as _}
+        <div class="period">
+          <div class="placeholder-label">
+            <span class="placeholder placeholder-icon"></span>
+            <span class="placeholder" style:width="94px"></span>
+          </div>
+          <div class="value"><span class="placeholder placeholder-value"></span></div>
+          <div class="meter"></div>
+          <div class="reset placeholder-reset">
+            <span class="placeholder" style:width="78px"></span>
+            <span class="placeholder" style:width="56px"></span>
+          </div>
+        </div>
+      {/each}
+    </div>
+    <footer aria-hidden="true"><span class="placeholder" style:width="140px"></span></footer>
   {:else}
-    {#if loading}
-      <p role="status">Checking usage limits…</p>
-    {:else}
-      <div class="unavailable">
-        <p role="status">Usage limits unavailable. Check your Codex sign-in.</p>
-        <button type="button" onclick={refresh}>Retry</button>
-      </div>
-    {/if}
+    <div class="unavailable">
+      <p role="status">Usage limits unavailable. Check your Codex sign-in.</p>
+      <button type="button" onclick={refresh}>Retry</button>
+    </div>
   {/if}
 
   {#if windows.some(period => period.left === 0)}
@@ -286,6 +305,19 @@
     border-radius: 8px;
     cursor: pointer;
   }
+  .placeholder {
+    display: inline-block;
+    max-width: 100%;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+  .placeholder-plan { width: 78px; height: 26px; border-radius: 7px; }
+  .placeholder-label { display: flex; align-items: center; gap: 7px; height: 20px; max-width: 100%; }
+  .placeholder-icon { flex: none; width: 17px; height: 17px; border-radius: 50%; }
+  .placeholder-value { width: 80px; height: 28px; margin-block: 4px; }
+  .placeholder-reset { display: grid; justify-items: center; gap: 9px; min-height: 40px; }
+  .loading-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (hover: hover) and (pointer: fine) {
     button:hover { background: var(--theme-active, #88888820); }
   }

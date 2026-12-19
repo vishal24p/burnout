@@ -18,8 +18,11 @@ const url = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396")
         async invoke(cmd) {
           if (cmd === "snapshot") return { setup: true, sourceAvailable: true, usage: { projects: {}, pending: [] } };
           if (cmd === "account_limits") {
-            if (++window.allowanceCalls === 1) throw Error("offline");
-            if (window.allowanceCalls === 2) return { primary: { used_percent: 125, window_minutes: 300 } };
+            const call = ++window.allowanceCalls;
+            if (call === 1 || call === 3)
+              await new Promise(resolve => { window.releaseAllowance = resolve; });
+            if (call === 1) throw Error("offline");
+            if (call === 2) return { primary: { used_percent: 125, window_minutes: 300 } };
             return {
               plan: "plus",
               primary: { used_percent: 76, window_minutes: 300, resets_at: 1900000000 },
@@ -33,11 +36,24 @@ const url = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396")
     });
     await page.goto(url);
     const panel = page.getByRole("region", { name: "Usage limits", exact: true });
+    async function checkSkeleton() {
+      const skeleton = panel.locator(".quota-skeleton");
+      await skeleton.waitFor({ timeout: 5000 });
+      assert.equal(await panel.getAttribute("aria-busy"), "true");
+      assert.equal(await skeleton.locator(".meter").count(), 2);
+      assert.equal(await skeleton.getAttribute("aria-hidden"), "true");
+      assert.equal(await panel.getByRole("meter").count(), 0);
+      assert.doesNotMatch(await skeleton.innerText(), /\d/);
+      await page.evaluate(() => window.releaseAllowance());
+      await skeleton.waitFor({ state: "detached", timeout: 5000 });
+    }
+    await checkSkeleton();
     await panel.getByText(/Usage limits unavailable/).waitFor({ timeout: 5000 });
     await panel.getByRole("button", { name: "Retry" }).click();
     await panel.getByText(/Usage limits unavailable/).waitFor({ timeout: 5000 });
     assert.equal(await panel.getByRole("meter").count(), 0, "invalid usage is not an exhausted meter");
     await panel.getByRole("button", { name: "Retry" }).click();
+    await checkSkeleton();
     await panel.getByText("Plus plan", { exact: true }).waitFor({ timeout: 5000 });
     const first = panel.getByRole("meter", { name: /5-hour/ });
     const second = panel.getByRole("meter", { name: /Weekly/ });
