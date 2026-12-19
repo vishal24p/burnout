@@ -757,9 +757,55 @@ fn duplicate_copies_do_not_choose_between_conflicting_session_roots() {
     write("rollout-mid.jsonl", Some("two-root"), 50);
     let snapshot = Index::default().scan(&dir, &prefs).unwrap();
     assert_eq!(snapshot.projects["/p"].len(), 1);
-    assert_eq!(snapshot.projects["/p"][0].total(), 100);
+    assert_eq!(snapshot.projects["/p"][0].total(), 0);
+    assert!(snapshot.projects["/p"][0].partial);
     let session = serde_json::to_value(&snapshot.projects["/p"][0]).unwrap();
     assert_eq!(session["lineage_conflict"], true);
     assert!(session["root_id"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn linked_duplicate_cannot_replace_own_usage_with_a_larger_inherited_counter() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("burnout-linked-copies-{}", std::process::id()));
+    let sessions = dir.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let write = |name, events: &[&str]| fs::write(sessions.join(name), events.join("\n")).unwrap();
+    let root = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","session_id":"root"}}"#;
+    let linked = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","session_id":"root","parent_thread_id":"root","forked_from_id":"root"}}"#;
+    let unknown = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p"}}"#;
+    let parent_total = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100}}}}"#;
+    let inherited = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":120}}}}"#;
+    let own = r#"{"type":"token_usage_record","payload":{"thread_id":"child","session_id":"root","response_id":"own","model":"actual","usage":{"total_tokens":20,"input_tokens":15,"cached_input_tokens":5,"output_tokens":5}}}"#;
+    write("rollout-root.jsonl", &[root, parent_total]);
+    write("rollout-owned.jsonl", &[linked, inherited, own]);
+    write("rollout-legacy-copy.jsonl", &[unknown, inherited]);
+    let prefs = Preferences {
+        auto_track_projects: true,
+        ..Preferences::default()
+    };
+    let snapshot = Index::default().scan(&dir, &prefs).unwrap();
+    let children = &snapshot.projects["/p"];
+    assert_eq!(children.len(), 2);
+    let child = children.iter().find(|s| s.id == "child").unwrap();
+    assert_eq!(
+        child.total(),
+        20,
+        "linked totals must not include the copied parent counter"
+    );
+    assert_eq!(children.iter().map(|s| s.total()).sum::<u64>(), 120);
+    assert_eq!(child.usage[0].model, "actual");
+
+    write("rollout-owned.jsonl", &[linked, inherited]);
+    let snapshot = Index::default().scan(&dir, &prefs).unwrap();
+    let child = snapshot.projects["/p"]
+        .iter()
+        .find(|s| s.id == "child")
+        .unwrap();
+    assert_eq!(child.total(), 0, "ambiguous cumulative usage is withheld");
+    assert!(child.partial);
+    assert_eq!(serde_json::to_value(child).unwrap()["parent_id"], "root");
     fs::remove_dir_all(dir).unwrap();
 }

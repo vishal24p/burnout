@@ -59,6 +59,8 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     lineage_conflict: bool,
     #[serde(skip)]
+    response_owned_usage: bool,
+    #[serde(skip)]
     agent_nickname: Option<String>,
     pub usage: Vec<Usage>,
     pub partial: bool,
@@ -396,6 +398,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     if linked_fork || (!responses.is_empty() && exact_total >= total) {
         // Legacy cumulative events in copied forks can contain the parent's usage.
         // Only response records explicitly owned by the child are safe to count there.
+        s.response_owned_usage = !responses.is_empty();
         s.usage = records;
         s.partial |= recorded_partial
             || expected_recorded_total > exact_total
@@ -417,6 +420,71 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         s.root_id = None;
     }
     Ok((!s.id.is_empty() && !s.cwd.is_empty()).then_some(s))
+}
+
+fn usage_rank<'a>(path: &'a Path, session: &Session) -> (u64, bool, bool, &'a Path) {
+    (
+        session.total(),
+        !session.partial,
+        !session.timestamp.is_empty(),
+        path,
+    )
+}
+
+#[derive(Default)]
+struct RolloutCopies<'a> {
+    parent: Option<&'a str>,
+    root: Option<&'a str>,
+    conflict: bool,
+    least_usage: Option<u64>,
+    best_owned: Option<(&'a Path, &'a Session)>,
+}
+
+impl<'a> RolloutCopies<'a> {
+    fn observe(&mut self, path: &'a Path, session: &'a Session) {
+        self.conflict |= session.lineage_conflict
+            | merge_link(&mut self.parent, session.parent_id.as_deref())
+            | merge_link(&mut self.root, session.root_id.as_deref());
+        let total = session.total();
+        self.least_usage = Some(self.least_usage.map_or(total, |old| old.min(total)));
+        if session.response_owned_usage
+            && self
+                .best_owned
+                .is_none_or(|(p, s)| usage_rank(path, session) > usage_rank(p, s))
+        {
+            self.best_owned = Some((path, session));
+        }
+    }
+
+    fn select(&self, best: &Session) -> Session {
+        let possibly_linked = self.parent.is_some() || self.root.is_some_and(|id| id != best.id);
+        let mut session = if possibly_linked {
+            if let Some((_, owned)) = self.best_owned {
+                owned.clone()
+            } else {
+                let mut candidate = best.clone();
+                // A larger counter-only copy may include inherited parent history.
+                if self.least_usage.is_some_and(|total| total != best.total()) {
+                    candidate.usage.clear();
+                    candidate.partial = true;
+                }
+                candidate
+            }
+        } else {
+            best.clone()
+        };
+        session.lineage_conflict =
+            self.conflict || (self.parent.is_some() && self.root == Some(best.id.as_str()));
+        session.parent_id = self
+            .parent
+            .filter(|_| !session.lineage_conflict)
+            .map(str::to_owned);
+        session.root_id = self
+            .root
+            .filter(|_| !session.lineage_conflict)
+            .map(str::to_owned);
+        session
+    }
 }
 
 #[derive(Default)]
@@ -725,7 +793,7 @@ impl Index {
         }
         let mut conflicting_sessions = 0;
         let mut by_id = BTreeMap::<&str, Option<(&Path, &Session)>>::new();
-        let mut lineages = HashMap::<&str, (Option<&str>, Option<&str>, bool)>::new();
+        let mut copies = HashMap::<&str, RolloutCopies>::new();
         for (path, (_, session)) in &self.files {
             let Some(s) = session else {
                 continue;
@@ -733,10 +801,7 @@ impl Index {
             if prefs.forgotten.contains(&s.id) {
                 continue;
             }
-            let (parent, root, conflict) = lineages.entry(&s.id).or_default();
-            *conflict |= s.lineage_conflict
-                | merge_link(parent, s.parent_id.as_deref())
-                | merge_link(root, s.root_id.as_deref());
+            copies.entry(&s.id).or_default().observe(path, s);
             by_id
                 .entry(&s.id)
                 .and_modify(|selected| {
@@ -747,17 +812,7 @@ impl Index {
                         // A single thread must not inherit approval from a conflicting copy.
                         *selected = None;
                         conflicting_sessions += 1;
-                    } else if (
-                        s.total(),
-                        !s.partial,
-                        !s.timestamp.is_empty(),
-                        path.as_path(),
-                    ) > (
-                        previous.total(),
-                        !previous.partial,
-                        !previous.timestamp.is_empty(),
-                        previous_path,
-                    ) {
+                    } else if usage_rank(path, s) > usage_rank(previous_path, previous) {
                         *selected = Some((path, s));
                     }
                 })
@@ -771,17 +826,7 @@ impl Index {
                 continue;
             }
             if prefs.approved.contains(&s.cwd) || prefs.auto_track_projects {
-                let mut session = s.clone();
-                if let Some(&(parent, root, conflicting)) = lineages.get(s.id.as_str()) {
-                    session.lineage_conflict =
-                        conflicting || (parent.is_some() && root == Some(s.id.as_str()));
-                    session.parent_id = parent
-                        .filter(|_| !session.lineage_conflict)
-                        .map(str::to_owned);
-                    session.root_id = root
-                        .filter(|_| !session.lineage_conflict)
-                        .map(str::to_owned);
-                }
+                let mut session = copies[s.id.as_str()].select(s);
                 session.title = titles.get(&s.id).cloned();
                 if session.title.is_none() {
                     if let Some(parent) = session.parent_id.as_ref().and_then(|id| titles.get(id)) {
