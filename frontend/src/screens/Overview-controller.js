@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import { sessionGroups } from "../controls/usage-data.js";
 import UsageLimits from "../components/UsageLimits.svelte";
 import { link, notice } from "../controls/live-states.js";
 
@@ -226,7 +227,7 @@ export default function init() {
           ["Estimated credits", fmt(c), "OpenAI standard rates · 2026-12-18"],
           [
             "Sessions",
-            String(ss.length),
+            String(projects.reduce((count, p) => count + sessionGroups(p.sessions, visible(p)).length, 0)),
             burnout.live ? "Activity status unavailable" : active + " running",
           ],
           [
@@ -413,7 +414,7 @@ export default function init() {
                   : fmt(d.credits) + " estimated credits") +
                 ", " +
                 d.count +
-                " sessions, " +
+                " threads, " +
                 tok(d.tokens) +
                 ' recorded tokens"><rect x="' +
                 x +
@@ -447,7 +448,7 @@ export default function init() {
               );
             })
             .join("") +
-          '</svg><div class="chart-tip" id="chart-tip" role="tooltip" hidden><div class="tip-period" id="tip-period"></div><div class="tip-row"><span class="tip-label">Est. credits</span><strong class="tip-credit mono" id="tip-credit"></strong></div><div class="tip-rule"></div><div class="tip-row"><span class="tip-label">Sessions</span><span class="mono" id="tip-sessions"></span></div><div class="tip-row"><span class="tip-label">Recorded tokens</span><span class="mono" id="tip-tokens"></span></div></div>'
+          '</svg><div class="chart-tip" id="chart-tip" role="tooltip" hidden><div class="tip-period" id="tip-period"></div><div class="tip-row"><span class="tip-label">Est. credits</span><strong class="tip-credit mono" id="tip-credit"></strong></div><div class="tip-rule"></div><div class="tip-row"><span class="tip-label">Threads</span><span class="mono" id="tip-sessions"></span></div><div class="tip-row"><span class="tip-label">Recorded tokens</span><span class="mono" id="tip-tokens"></span></div></div>'
         : '<div class="empty-state">No activity in this date range</div>';
       const tip = $("#chart-tip");
       if (tip) {

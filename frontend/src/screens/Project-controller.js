@@ -1,4 +1,4 @@
-import { usageScope } from "../controls/usage-data.js";
+import { sessionGroups, usageScope } from "../controls/usage-data.js";
 import { button, link, notice } from "../controls/live-states.js";
 
 export default function init() {
@@ -234,7 +234,7 @@ export default function init() {
           ["Estimated credits", fmt(c), "OpenAI standard rates · 2026-12-18"],
           [
             "Sessions",
-            String(ss.length),
+            String(families.length),
             burnout.live ? "Activity status unavailable" : active + " running",
           ],
           [
@@ -332,6 +332,8 @@ export default function init() {
         };
       });
     }
+    const expandedFamilies = new Map();
+    let rowScopes = new Map();
     function detail() {
       const ss = visible(project);
       if (pick !== null && !ss.includes(pick)) pick = null;
@@ -348,6 +350,32 @@ export default function init() {
         );
         return;
       }
+      const families = sessionGroups(project.sessions, ss);
+      const selectedFamily = families.find(({ root, children }) =>
+        root === pick || children.includes(pick),
+      );
+      const mainThread = selectedFamily?.root;
+      const recordedModels = new Map();
+      if (mainThread && !mainThread.parentId) {
+        for (const row of mainThread.rows) {
+          recordedModels.set(row[1], (recordedModels.get(row[1]) ?? 0) + row[3]);
+        }
+      }
+      const modelLabel = selectedFamily?.children.length
+        ? "Recorded main-thread models"
+        : "Recorded thread models";
+      const modelInfo = !pick ? "" : mainThread?.parentId
+        ? '<p class="meta">Parent thread not available in this project and period.</p>'
+        : '<section class="main-thread-models" aria-label="' + modelLabel + '"><h3>' + modelLabel + '</h3>' +
+          (mainThread
+            ? '<p class="meta">' + esc(mainThread.n) +
+              (mainThread.role ? ' · ' + esc(mainThread.role) : "") + '</p>'
+            : "") +
+          (recordedModels.size
+            ? '<ul>' + [...recordedModels].map(([model, tokens]) => '<li><span>' +
+              esc(model || "Unknown model") + '</span><span class="meta">' + esc(tok(tokens)) + ' tokens</span></li>').join("") + '</ul>'
+            : '<p class="meta">No model usage recorded for this thread.</p>') +
+          '</section>';
       const scoped = usageScope(pick, project.sessions, ss);
       const linked = pick ? scoped.length - 1 : 0;
       const partial = scoped.some((s) => s.state === "Partial telemetry");
@@ -377,7 +405,7 @@ export default function init() {
           "</span>"
         );
       };
-      const sessionButton = (s, i) =>
+      const sessionButton = (s, i, ownRows = s.rows) =>
         '<button class="session-item ' +
         (pick === s ? "selected" : "") +
         '" data-session="' +
@@ -389,7 +417,7 @@ export default function init() {
         '">' +
         esc(s.n) +
         '</span><span class="mono">' +
-        fmt(sum(s.rows)[1]) +
+        fmt(sum(ownRows)[1]) +
         '</span></div><div class="row" style="margin-top:6px"><time class="meta" style="margin:0" datetime="' +
         date(s) +
         "T" +
@@ -406,6 +434,23 @@ export default function init() {
         "</time>" +
         stateLabel(s.state) +
         "</div></button>";
+      const rowIndex = new Map(ss.map((s, i) => [s.id, i]));
+      rowScopes = new Map();
+      const familyRows = families.map(({ root, children }) => {
+        const i = rowIndex.get(root.id);
+        const rows = allrows([root, ...children]);
+        rowScopes.set(i, rows);
+        const expanded = children.includes(pick) || expandedFamilies.get(root.id);
+        return '<div class="session-family">' + sessionButton(root, i, rows) +
+          (children.length
+            ? '<details class="subagent-list" data-family-root="' + esc(root.id) + '"' +
+              (expanded ? " open" : "") + '><summary>' + children.length +
+              (children.length === 1 ? ' linked subagent' : ' linked subagents') +
+              '</summary><div>' +
+              children.map(child => sessionButton(child, rowIndex.get(child.id))).join("") +
+              '</div></details>'
+            : "") + '</div>';
+      }).join("");
       $("#content").innerHTML =
         '<div class="project-metrics">' +
         metrics([
@@ -437,7 +482,7 @@ export default function init() {
         '"><div class="row"><span class="session-title">All sessions</span><span class="mono">' +
         fmt(pc) +
         '</span></div><span class="meta">Project total · estimated credits</span></button><div class="list-divider"></div><div class="session-list-body">' +
-        ss.map(sessionButton).join("") +
+        familyRows +
         (ss.length
           ? ""
           : '<div class="empty-state">No sessions in this period</div>') +
@@ -454,7 +499,7 @@ export default function init() {
         ">" +
         icon("prev") +
         '</button><span class="session-position" aria-label="' +
-        (pick ? "Session " + (idx + 1) + " of " + ss.length : "All sessions") +
+        (pick ? "Thread " + (idx + 1) + " of " + ss.length : "All sessions") +
         '">' +
         (pick
           ? '<span class="current">' +
@@ -490,8 +535,8 @@ export default function init() {
             stateLabel(pick.state) +
             ""
           : "<span>" +
-            ss.length +
-            (ss.length === 1 ? " session" : " sessions") +
+            families.length +
+            (families.length === 1 ? " session" : " sessions") +
             " in this period</span>" +
             (ss.some((s) => s.state === "Running")
               ? '<span class="scope-live">Live</span>'
@@ -508,6 +553,7 @@ export default function init() {
             new Set(rows.map((r) => r[1])).size +
             "</strong></div></div>"
           : "") +
+        modelInfo +
         (linked
           ? '<p class="meta">Includes ' + linked + (linked === 1 ? " linked thread" : " linked threads") +
             ' in the selected period · same project.</p>'
@@ -610,18 +656,33 @@ export default function init() {
       query.value = window.sessionQuery || "";
       const filter = () => {
         window.sessionQuery = query.value;
+        const term = query.value.toLowerCase();
         let found = 0;
-        document
-          .querySelectorAll(".session-list-body [data-session]")
-          .forEach((b) => {
-            const ok = b.textContent
-              .toLowerCase()
-              .includes(query.value.toLowerCase());
-            b.style.display = ok ? "" : "none";
-            found += Number(ok);
-          });
+        for (const family of document.querySelectorAll(".session-family")) {
+          const root = family.querySelector(":scope > .session-item");
+          const group = family.querySelector("details");
+          const matches = (button) => button.textContent.toLowerCase().includes(term);
+          const rootMatches = matches(root);
+          const children = [...family.querySelectorAll("details .session-item")];
+          const matched = children.filter(matches);
+          family.hidden = !rootMatches && !matched.length;
+          found += Number(!family.hidden);
+          for (const child of children) child.hidden = !rootMatches && !matched.includes(child);
+          if (group) {
+            const selectedChild = Boolean(group.querySelector('[aria-pressed="true"]'));
+            const open = term && matched.length
+              ? true
+              : selectedChild || Boolean(expandedFamilies.get(group.dataset.familyRoot));
+            if (group.open !== open) group.open = open;
+          }
+        }
         $("#session-empty").hidden = found > 0 || !ss.length;
       };
+      for (const group of document.querySelectorAll(".subagent-list")) {
+        group.querySelector("summary").addEventListener("click", () => {
+          if (!query.value) expandedFamilies.set(group.dataset.familyRoot, !group.open);
+        });
+      }
       query.addEventListener("input", filter);
       filter();
       const choose = (i, focusId) => {
@@ -1069,7 +1130,7 @@ export default function init() {
       setLiveValue(metricsNodes[1], fmt(pc), projectActive);
       document.querySelectorAll("[data-session]").forEach((el) => {
         const i = Number(el.dataset.session),
-          rs = i < 0 ? all : ss[i]?.rows;
+          rs = i < 0 ? all : rowScopes.get(i) ?? ss[i]?.rows;
         if (!rs) return;
         setLiveValue(el.querySelector(".mono"), fmt(sum(rs)[1]), recent(rs));
       });

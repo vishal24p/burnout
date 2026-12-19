@@ -30,6 +30,7 @@ export const projectRows = (data) =>
     sessions: sessions.map((s) => ({
       id: s.id,
       parentId: s.parent_id,
+      role: typeof s.role === "string" && s.role.trim() ? s.role : null,
       n:
         typeof s.title === "string" && s.title.trim()
           ? s.title
@@ -72,4 +73,34 @@ export function usageScope(selected, projectSessions, visibleSessions) {
   }
   const visible = new Set(visibleSessions);
   return descendants.filter(session => visible.has(session));
+}
+
+// Build a single visible family per verified parent chain. Missing parents never
+// pull sessions across projects or dates; cycles do not establish ancestry.
+export function sessionGroups(projectSessions, visibleSessions) {
+  const byId = new Map(projectSessions.map(session => [session.id, session]));
+  const visible = new Set(visibleSessions);
+  const roots = new Map();
+  const groups = new Map();
+  for (const session of visibleSessions) {
+    if (!roots.has(session.id)) {
+      const chain = [];
+      const seen = new Set();
+      let node = session;
+      while (node && !roots.has(node.id) && !seen.has(node.id)) {
+        seen.add(node.id);
+        chain.push(node);
+        node = byId.get(node.parentId);
+      }
+      let root = node && (seen.has(node.id) ? null : roots.get(node.id));
+      for (const ancestor of chain.reverse()) {
+        if (root === undefined && visible.has(ancestor)) root = ancestor;
+        roots.set(ancestor.id, root);
+      }
+    }
+    const root = roots.get(session.id) ?? session;
+    if (!groups.has(root.id)) groups.set(root.id, { root, children: [] });
+    if (session !== root) groups.get(root.id).children.push(session);
+  }
+  return [...groups.values()];
 }

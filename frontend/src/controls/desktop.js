@@ -9,7 +9,7 @@ import {
   showRefreshFailure,
 } from "./live-states.js";
 import { el, daysAgo, basename } from "./dom.js";
-import { projectRows } from "./usage-data.js";
+import { projectRows, sessionGroups } from "./usage-data.js";
 import { createProfile } from "./profile.js";
 import { wireNotifications } from "./notifications.js";
 import { wireWindowControls } from "./window-controls.js";
@@ -274,7 +274,7 @@ export function initializeDesktop(screens, page, livePages) {
         row.querySelector(".primary").textContent = p.name;
         row.querySelector(".meta").textContent = p.path;
         row.querySelector('[data-val="sessions"]').textContent =
-          sessions.length;
+          sessionGroups(p.sessions, sessions).length;
         row.querySelector('[data-val="tokens"]').textContent = tok(
           sum(allrows(sessions))[0],
         );
