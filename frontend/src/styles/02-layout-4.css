@@ -1,0 +1,19 @@
+/* Shared scroll area: quiet neutral thumb, native drag/keyboard scrolling. */
+:root{--scroll-gutter:10px;--scroll-thumb-inset:2px;--scroll-thumb-rest:#69696f;--scroll-thumb-hover:#89898f;--scroll-thumb-pressed:#a1a1a6}
+:root[data-theme="light"]{--scroll-thumb-rest:#85858d;--scroll-thumb-hover:#66666e;--scroll-thumb-pressed:#505058}
+:where(.project-list,.session-list-body,.usage-groups){overscroll-behavior:contain}
+.inspector-list .session-list-body,.inspector-detail .usage-groups,.project-list{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb-rest) transparent;scrollbar-gutter:stable;mask-image:none;-webkit-mask-image:none}
+.inspector-detail .data-head,.inspector-detail .total-row{padding-right:calc(8px + var(--scroll-gutter))}
+.inspector-detail .total-row::before{right:calc(8px + var(--scroll-gutter))}
+@supports selector(::-webkit-scrollbar){
+.inspector-list .session-list-body,.inspector-detail .usage-groups,.project-list{scrollbar-width:auto;scrollbar-color:auto}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar{width:var(--scroll-gutter);height:var(--scroll-gutter)}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-track{background:transparent;border:0}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-thumb{background:var(--scroll-thumb-rest);border:var(--scroll-thumb-inset) solid transparent;background-clip:padding-box;border-radius:999px;min-height:32px}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-thumb:hover{background-color:var(--scroll-thumb-hover)}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-thumb:active{background-color:var(--scroll-thumb-pressed)}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-button{display:none;width:0;height:0}
+:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-corner{background:transparent}
+}
+@supports not selector(::-webkit-scrollbar){.inspector-detail .data-head,.inspector-detail .total-row{padding-right:16px}.inspector-detail .total-row::before{right:16px}}
+@media(forced-colors:active){.inspector-list .session-list-body,.inspector-detail .usage-groups,.project-list{scrollbar-width:auto;scrollbar-color:auto}:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-thumb{background:CanvasText;border-color:Canvas}:where(.project-list,.session-list-body,.usage-groups)::-webkit-scrollbar-track{background:Canvas}}

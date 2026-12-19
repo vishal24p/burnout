@@ -1,0 +1,18 @@
+.inspector-detail .detail-head{grid-template-columns:minmax(0,1fr) max-content;column-gap:20px;row-gap:8px;align-items:start}
+.inspector-detail .session-heading{min-width:0;align-self:start;padding-top:2px}
+.inspector-detail .session-heading .detail-title{font-size:26px;line-height:32px;font-weight:500;letter-spacing:-.45px;overflow-wrap:anywhere;word-break:normal;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.inspector-detail .session-heading.expanded .detail-title{display:block;overflow:visible;-webkit-line-clamp:unset}
+.inspector-detail .detail-head .detail-nav{align-self:start;justify-self:end}
+.inspector-detail .detail-head .detail-cost{align-self:start;justify-self:end;flex-shrink:0;white-space:nowrap}
+.inspector-detail .detail-head .scope-meta{align-self:start;padding-top:4px;min-width:0;flex-wrap:wrap}
+.inspector-detail .title-reveal{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:var(--secondary);font:500 13px/20px var(--sans);padding:4px 0 0;cursor:pointer;text-align:left}
+.inspector-detail .title-reveal[hidden]{display:none}
+.inspector-detail .title-reveal:hover{color:var(--ink)}
+.inspector-detail .title-reveal:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.inspector-detail .title-reveal svg{width:12px;height:12px;transition:transform 120ms var(--ease-out)}
+.inspector-detail .session-heading.expanded .title-reveal svg{transform:rotate(180deg)}
+.inspector-list .session-item>.row:first-child{display:flex;gap:12px;align-items:baseline;min-width:0}
+.inspector-list .session-item .session-title{flex:1;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inspector-list .session-item .mono{flex:none;text-align:right}
+@media(max-width:1100px){.inspector-detail .session-heading .detail-title{font-size:22px;line-height:28px}.inspector-detail .detail-head{column-gap:12px}}
+@media(prefers-reduced-motion:reduce){.inspector-detail .title-reveal svg{transition:none}}

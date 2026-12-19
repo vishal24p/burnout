@@ -1,0 +1,12 @@
+.inspector-detail .detail-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center}
+.inspector-detail .detail-head .detail-title{min-width:0;font-size:24px;line-height:30px}
+.inspector-detail .detail-head .detail-nav{margin:0;justify-content:flex-end;align-self:start}
+.inspector-detail .detail-head .scope-meta{margin:0;gap:12px;font-size:14px;line-height:22px;align-self:start;padding-top:4px}
+.inspector-detail .scope-meta time{color:var(--secondary);font-variant-numeric:tabular-nums;letter-spacing:0}
+.inspector-detail .scope-meta .session-state{display:inline-flex;align-items:center;gap:6px;color:var(--secondary);white-space:nowrap;font-size:13px}
+.inspector-detail .scope-meta .session-state.running{color:var(--ink)}
+.inspector-detail .detail-head .detail-cost{align-self:start}
+.inspector-detail .detail-head .detail-cost strong{font-size:32px;line-height:36px}
+.inspector-detail .detail-head .detail-cost .meta{font-size:13px;line-height:18px;margin-top:2px}
+.inspector-detail .detail-facts{margin-top:16px}
+.inspector-list .session-item time{font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:0}

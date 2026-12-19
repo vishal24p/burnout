@@ -1,7 +1,6 @@
 from pathlib import Path
 import json
 import re
-import shutil
 
 root = Path(__file__).resolve().parents[1]
 ui = root / 'ui'
@@ -119,69 +118,3 @@ for number in routes.values():
         text = text.replace('(()=>{const d=document.getElementById("project-approval-dialog")', '(()=>{const d=document.getElementById("project-approval-dialog")')
     text = text.replace('window.burnoutProjectApproval.show({id:"research-tutor",name:"research-tutor"})','if(!burnout.live)window.burnoutProjectApproval.show({id:"research-tutor",name:"research-tutor"})')
     (ui / 'screens' / f'{number}.html').write_text(text, encoding='utf-8')
-
-# Package a separate desktop tree. The original tree remains the design preview.
-desktop_ui = root / 'desktop' / 'ui-dist'
-shutil.copytree(ui, desktop_ui, dirs_exist_ok=True)
-supported = {'01', '02', '03', '06', '21', '22', '23', '24', '39', '40', '41'}
-for screen in (desktop_ui / 'screens').glob('*.html'):
-    if screen.stem not in supported:
-        screen.unlink()
-        continue
-    text = screen.read_text(encoding='utf-8')
-    # Desktop places theme in the title bar before the first paint.
-    theme_start = text.find('<div class="sidebar-theme-wrap">')
-    if theme_start >= 0:
-        depth = 0
-        for tag in re.finditer(r'<div\b[^>]*>|</div>', text[theme_start:]):
-            depth += -1 if tag.group() == '</div>' else 1
-            if depth == 0:
-                theme_end = theme_start + tag.end()
-                theme = text[theme_start:theme_end]
-                text = text[:theme_start] + text[theme_end:]
-                assert '<div class="burnout-theme"></div>' in text, f'missing theme slot: {screen}'
-                text = text.replace('<div class="burnout-theme"></div>', '<div class="burnout-theme">' + theme + '</div>', 1)
-                break
-        else:
-            raise ValueError(f'unclosed theme control: {screen}')
-    text = text.replace('research-tutor', '')
-    text = re.sub(r'(<span\b[^>]*id="(?:date-label|draft-label|month-title)"[^>]*>).*?(</span>)', r'\1\2', text)
-    marker = 'window.demo='
-    start = text.find(marker)
-    if start >= 0:
-        data_start = start + len(marker)
-        data, length = json.JSONDecoder().raw_decode(text[data_start:])
-        samples = []
-        for project in data.get('projects', []):
-            samples.extend([project.get('name', ''), project.get('path', '')])
-            samples.extend(session.get('n', '') for session in project.get('sessions', []))
-        data['projects'] = []
-        app_start = text.find('(async function app()', data_start + length)
-        script_end = text.find('</script>', data_start + length)
-        assert script_end >= 0, f'missing fixture script end: {screen}'
-        # Fixture setup and the live renderer share one script element.
-        # Keep the renderer while discarding all fixture mutations before it.
-        suffix = app_start if 0 <= app_start < script_end else script_end
-        text = text[:data_start] + json.dumps(data) + ';' + text[suffix:]
-        for sample in sorted(set(samples), key=len, reverse=True):
-            if sample:
-                text = text.replace('>' + sample + '<', '><')
-        text = text.replace('<script>if(!burnout.live)window.burnoutProjectApproval.show({id:"research-tutor",name:"research-tutor"})</script>', '')
-    if screen.stem == '02':
-        rows = list(re.finditer(r'<a\b[^>]*class="project-row"[^>]*data-project="\d+"[^>]*>.*?</a>', text, re.DOTALL))
-        if rows:
-            template = rows[0].group()
-            template = re.sub(r'(<span class="(?:primary|meta)">).*?(</span>)', r'\1\2', template)
-            text = text[:rows[0].start()] + template + text[rows[0].end():]
-            text = re.sub(r'<a\b[^>]*class="project-row"[^>]*data-project="(?:[1-9]\d*)"[^>]*>.*?</a>', '', text, flags=re.DOTALL)
-        marker = '<div class="project-row sample-project"'
-        while (sample_start := text.find(marker)) >= 0:
-            depth = 0
-            for tag in re.finditer(r'<div\b[^>]*>|</div>', text[sample_start:]):
-                depth += -1 if tag.group() == '</div>' else 1
-                if depth == 0:
-                    text = text[:sample_start] + text[sample_start + tag.end():]
-                    break
-            else:
-                raise ValueError('unclosed sample project row')
-    screen.write_text(text, encoding='utf-8')

@@ -1,0 +1,18 @@
+main>.page-head{min-height:0;margin:12px 0 28px}
+#rates-dialog{overflow:hidden;box-sizing:border-box;max-height:calc(100dvh - 48px)}
+#rates-form{display:flex;flex-direction:column;max-height:calc(100dvh - 50px);min-width:0}
+.rates-header{padding:24px 24px 20px;flex:none}
+.rates-body{padding:0 24px 24px;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#48484d transparent}
+.rates-body::-webkit-scrollbar{width:6px}
+.rates-body::-webkit-scrollbar-thumb{background:#48484d;border-radius:6px}
+.rates-body::-webkit-scrollbar-track{background:transparent}
+.rates-top{margin:0 0 12px}
+.rates-table{border-spacing:0 8px}
+.rates-table th,.rates-table td{box-sizing:border-box;min-width:0;padding-left:4px;padding-right:4px}
+.rates-table th:first-child,.rates-table td:first-child{padding-left:0}
+.rates-table td:last-child,.rates-table th:last-child{padding-right:0}
+.rates-table input{box-sizing:border-box;display:block;min-width:0;max-width:100%;width:100%;height:36px;padding:0 10px}
+.rates-table .rate-remove{width:28px;height:32px;margin-left:auto}
+.rates-note{margin-top:10px}
+.rates-footer{flex:none;padding:16px 24px;border-top:0;background:var(--raised)}
+@media(max-width:660px){#rates-dialog{width:calc(100vw - 24px)}.rates-body,.rates-header,.rates-footer{padding-left:16px;padding-right:16px}.rates-table th:first-child{width:34%}.rates-table th:last-child{width:26px}.rates-table th{font-size:11px;white-space:normal}.rates-table input{padding:0 5px;font-size:12px}.rates-table input[type=number]{font-size:12px}.rates-table .rate-remove{width:24px}.rates-effective{gap:12px;flex-wrap:wrap}}

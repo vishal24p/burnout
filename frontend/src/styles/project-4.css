@@ -1,0 +1,22 @@
+.inspector-detail .role-usage{border:0;margin:3px 0;border-radius:8px;overflow:hidden}
+.inspector-detail .role-usage summary{min-height:44px;padding:10px 8px;border-radius:7px;transition:background 100ms ease}
+.inspector-detail .role-usage[open]{background:rgba(237,237,237,.025)}
+.inspector-detail .role-usage[open] summary{background:rgba(237,237,237,.035);border-radius:7px 7px 0 0}
+.inspector-detail .role-usage summary>span:first-child{gap:8px;line-height:20px}
+.inspector-detail .role-usage summary small{font-size:12px;color:var(--secondary);margin-left:2px}
+.inspector-detail .role-usage summary .arrow{width:16px;height:16px;color:var(--secondary);transition:transform 120ms var(--ease-out)}
+.inspector-detail .role-usage .fold-content{padding:4px 0 8px}
+.inspector-detail .role-usage .fold-model{padding:8px 8px 8px 32px;min-height:38px;background:transparent}
+.inspector-detail .fold-model>span:first-child{min-width:0;font-size:14px;line-height:20px;color:var(--ink);overflow-wrap:anywhere}
+.inspector-detail .fold-model>span:first-child small{display:inline-block;margin-left:6px;font-size:12px;color:var(--secondary)}
+.inspector-detail .fold-model .share,.inspector-detail .fold-effort .share{color:var(--secondary)}
+.inspector-detail .fold-effort{padding:4px 8px 4px 48px;min-height:28px}
+.inspector-detail .fold-effort>span:first-child{font-size:12px;line-height:20px;color:var(--secondary)}
+.inspector-detail .fold-effort>span:nth-last-child(-n+3){color:var(--secondary);font-size:12px}
+.inspector-detail .fold-model+.fold-model{margin-top:2px}
+.inspector-detail .fold-effort+.fold-model{margin-top:6px}
+.inspector-detail .data-head{border-bottom:0;padding-bottom:8px}
+.inspector-detail .total-row{border-top:1px solid var(--line);margin-top:10px}
+@media(hover:hover) and (pointer:fine){.inspector-detail .role-usage summary:hover{background:rgba(237,237,237,.055)}}
+.inspector-detail .role-usage summary:active{background:rgba(237,237,237,.085)}
+@media(prefers-reduced-motion:reduce){.inspector-detail .role-usage summary,.inspector-detail .role-usage summary .arrow{transition:none}}

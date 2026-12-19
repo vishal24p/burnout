@@ -1,0 +1,16 @@
+.inspector{grid-template-columns:268px minmax(0,1fr);min-height:500px}
+.inspector-list .inspector-top{padding:20px 16px 8px}
+.inspector-list .session-search{margin:0 16px 12px}
+.inspector-list .session-item{min-height:58px;padding:8px 10px}
+.inspector-list .session-list-body{max-height:480px}
+.inspector-detail{padding:20px}
+.inspector-detail .data-grid{grid-template-columns:minmax(0,1fr) 72px 76px 56px;gap:8px}
+.inspector-detail .detail-facts{margin-top:16px;gap:16px}
+.inspector-detail #usage-body{margin-top:16px}
+.inspector-detail .role-usage summary{padding:8px;min-height:40px}
+.inspector-detail .data-head,.inspector-detail .total-row{padding-inline:8px}
+.inspector-detail .role-usage .fold-model{padding:6px 8px 6px 36px;min-height:32px}
+.inspector-detail .fold-effort{padding:4px 8px 4px 48px}
+.inspector-detail .total-row::before{left:8px;right:8px}
+.inspector-detail .section-note{margin:8px 8px 0 32px}
+@media(max-width:1100px){.inspector{grid-template-columns:220px minmax(0,1fr)}.inspector-detail{padding:16px}.inspector-detail .data-grid{grid-template-columns:minmax(0,1fr) 60px 64px 48px;gap:6px}.inspector-detail .role-usage summary small{display:none}}

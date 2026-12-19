@@ -1,0 +1,9 @@
+.inspector-list .session-item .session-state,.inspector-detail .scope-meta .session-state,.inspector-list .session-item .session-state.running,.inspector-detail .scope-meta .session-state.running{color:var(--secondary);font:400 12px/18px var(--sans);gap:5px;letter-spacing:0}
+.inspector-list .session-item .session-state{min-width:0;justify-content:flex-end}
+.inspector-list .session-item>.row:last-child{justify-content:flex-start;gap:10px}
+.inspector-list .session-item time.meta{color:var(--secondary)}
+.inspector-list .session-item .session-state .state-icon,.inspector-detail .scope-meta .session-state .state-icon{width:12px;height:12px}
+.session-state .state-icon svg{width:12px;height:12px}
+.session-state .state-dot{width:6px;height:6px;background:#58b88a}
+.session-state.complete .state-icon{color:var(--secondary)}
+.inspector-detail .scope-meta .session-state{font-size:13px;line-height:20px}

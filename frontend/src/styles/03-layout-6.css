@@ -1,0 +1,3 @@
+.inspector-detail .scope-live{display:inline-flex;align-items:center;gap:6px;color:var(--secondary);font:400 12px/20px var(--sans);white-space:nowrap}
+.scope-live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green)}
+.live-credit-cell{position:relative;font-variant-numeric:tabular-nums}

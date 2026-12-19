@@ -1,0 +1,18 @@
+.window-shell>main{display:flex;flex-direction:column;min-height:0;padding-bottom:24px}
+main>.crumb,main>.page-head{flex:none}
+main>#content{display:flex;flex-direction:column;flex:1 0 auto;min-width:0}
+.project-metrics{flex:none;margin-bottom:12px}
+.inspector{flex:1 0 auto;align-items:stretch;min-height:0}
+.inspector-list{display:flex;flex-direction:column;min-height:0}
+.inspector-list .session-item{min-height:60px;padding:8px 10px}
+.inspector-list .session-list-body{flex:1 1 auto;max-height:none;min-height:0;padding-bottom:12px}
+.inspector-detail{display:flex;flex-direction:column;padding:12px 20px}
+.inspector-detail #usage-body{display:flex;flex-direction:column;flex:1 0 auto;margin-top:8px}
+.inspector-detail #usage-body>.row{margin-bottom:8px!important}
+.inspector-detail .data-head{padding-block:6px}
+.inspector-detail .role-usage summary{min-height:36px;padding-block:6px}
+.inspector-detail .role-usage .fold-model{min-height:32px;padding-block:6px}
+.inspector-detail .fold-effort{min-height:24px}
+.inspector-detail .total-row{margin-top: auto;padding-block:8px 4px}
+.inspector-detail .section-note{margin-top:8px}
+@media(max-height:720px){.inspector-list .session-item{min-height:52px}.inspector-detail .role-usage summary{min-height:36px;padding-block:6px}}

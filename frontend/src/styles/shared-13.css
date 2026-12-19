@@ -1,0 +1,9 @@
+#content>.metrics{margin-bottom:20px;padding:12px 0 16px}
+#content .columns>.panel{padding:20px}
+#content .columns{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:20px}
+#content .columns .section-note{margin-top:12px}
+#content .quota-panel h2{margin-bottom:16px}
+.quota-windows{gap:12px}
+.quota-meter{height:132px;width:56px;margin:12px 0}
+.quota-heading{white-space:normal}
+@media(max-width:950px){#content .columns{grid-template-columns:1fr}}

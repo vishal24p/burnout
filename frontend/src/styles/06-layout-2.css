@@ -1,0 +1,7 @@
+.settings-layout{row-gap:24px}
+.settings-column{gap:24px}
+.settings-layout .panel{gap:4px;padding:16px 20px}
+.settings-layout .setting{min-height:64px;padding-block:8px}
+.settings-layout .setting:last-child{padding-bottom:8px}
+.settings-layout .settings-rates .panel{gap:12px;padding:20px}
+@media(max-height:720px){.settings-layout .setting{min-height:56px;padding-block:6px}.settings-layout .panel{gap:4px}}

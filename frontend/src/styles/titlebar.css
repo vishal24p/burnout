@@ -1,0 +1,335 @@
+.burnout-titlebar { display: none; }
+html.burnout-native, html.burnout-native body {
+  overflow: clip;
+  overscroll-behavior: none;
+}
+.burnout-native body > div:has(+ .window-shell) { display: none !important; }
+.burnout-native .window-shell {
+  --toolbar-height: 49px;
+  position: relative;
+  box-sizing: border-box;
+  height: 100dvh !important;
+  padding: var(--toolbar-height) 0 0 !important;
+  gap: 0 !important;
+  background: var(--material);
+}
+.burnout-native .burnout-titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--toolbar-height);
+  display: flex;
+  color: var(--ink);
+  user-select: none;
+}
+.burnout-native .window-shell > aside {
+  width: 217px !important;
+  padding: 18px 13px 20px !important;
+  background: transparent !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+}
+.burnout-native .window-shell > main {
+  background: var(--ground);
+  border-radius: 24px 24px 0 0;
+  overscroll-behavior: none;
+}
+.burnout-sidebar-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: auto 21px auto 16.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.burnout-sidebar-toggle:hover,
+.burnout-sidebar-toggle[aria-expanded="false"] { background: var(--theme-hover, var(--raised)); }
+.burnout-sidebar-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.burnout-native .window-shell > aside > div:first-child {
+  height: 40px;
+  flex: none;
+  padding-inline: 0 !important;
+  margin-bottom: 13px !important;
+}
+.burnout-native #burnout-navigation img[alt="Burnout logo"] { width: 40px; height: 40px; }
+.burnout-native #burnout-navigation > .meta { display: none; }
+.burnout-native #burnout-navigation .nav { min-height: 36px; padding-inline: 7.5px; }
+.burnout-native:not(.burnout-collapsed) #burnout-navigation img[alt="Burnout logo"] {
+  margin-left: -2.5px;
+}
+.burnout-native #burnout-navigation .nav > svg,
+.burnout-native #burnout-navigation .sidebar-theme-icon,
+.burnout-native #burnout-navigation .sidebar-theme-icon svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.burnout-native.burnout-collapsed .window-shell > aside {
+  width: 61px !important;
+  padding-inline: 12.5px !important;
+}
+.burnout-collapsed #burnout-navigation > div:first-child { justify-content: center; }
+.burnout-collapsed #burnout-navigation a.nav > span { display: none; }
+.burnout-native.burnout-collapsed #burnout-navigation .nav {
+  position: relative;
+  justify-content: center;
+  padding-inline: 0;
+}
+.burnout-collapsed #burnout-navigation a.nav:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  left: calc(100% + 8px);
+  padding: 7px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+  color: var(--ground);
+  background: var(--ink);
+  pointer-events: none;
+  z-index: 5;
+}
+.burnout-caption { flex: 1; min-width: 0; }
+.burnout-native .burnout-titlebar { z-index: 30; }
+.burnout-native .burnout-theme {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.burnout-native .burnout-theme .sidebar-theme {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.burnout-native .burnout-theme .sidebar-theme-label,
+.burnout-native .burnout-theme .sidebar-theme-value { display: none; }
+.burnout-native .burnout-theme .sidebar-theme-menu {
+  inset: calc(100% + 8px) 0 auto auto;
+  width: 160px;
+}
+.burnout-native .burnout-theme .theme-option { min-height: 36px; justify-content: flex-start; }
+.burnout-native .burnout-theme .theme-check { order: -1; margin: 0; }
+.burnout-window-action [data-restore] { transform: scaleX(-1); }
+.burnout-window-action {
+  height: 100%;
+  width: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.burnout-window-action:hover { background: var(--raised); color: var(--ink); }
+.burnout-window-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.burnout-window-action[data-window-action="close"]:hover { background: #c42b1c; color: white; }
+.burnout-window-action [data-restore],
+.burnout-window-action[data-maximized="true"] [data-maximize] { display: none; }
+.burnout-window-action[data-maximized="true"] [data-restore] { display: block; }
+
+.burnout-native:not(.burnout-demo) #burnout-navigation a.nav[aria-label="Settings"],
+.burnout-account-button[hidden] { display: none; }
+.burnout-account-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.burnout-account-button:is(:hover, :focus-visible),
+.burnout-titlebar:has(#burnout-account:popover-open) .burnout-account-button {
+  background: var(--theme-hover, var(--raised));
+}
+#burnout-account {
+  inset: 49px auto auto 65px;
+  margin: 0;
+  box-sizing: border-box;
+  width: 280px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 10px 28px #0004;
+}
+#burnout-account h2 { margin: 0; font-size: 14px; }
+#burnout-account-tooltip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 65px;
+  box-sizing: border-box;
+  max-width: min(280px, calc(100vw - 80px));
+  padding: 7px 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  background: var(--ink);
+  color: var(--ground);
+  pointer-events: none;
+}
+.burnout-account-button:focus-visible + #burnout-account-tooltip { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .burnout-account-button:hover + #burnout-account-tooltip { display: block; }
+}
+.burnout-titlebar:has(#burnout-account:popover-open) #burnout-account-tooltip { display: none; }
+.burnout-account-identity { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.burnout-account-identity[hidden], #burnout-account form[hidden] { display: none; }
+.burnout-account-name { margin: 0; overflow-wrap: anywhere; }
+.burnout-edit-name {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--secondary);
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.burnout-edit-name:hover, .burnout-edit-name:focus-visible {
+  color: var(--ink);
+  background: var(--theme-hover, var(--raised));
+}
+.burnout-account-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+  margin-top: 6px;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+.burnout-account-settings:hover { background: var(--theme-hover, var(--raised)); }
+.burnout-name-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: end;
+  text-align: left;
+  width: 100%;
+}
+#burnout-account .burnout-name-form { grid-template-columns: minmax(0, 1fr) auto auto; margin-block: 3px 4px; }
+.op-center > .burnout-name-form { width: min(460px, 100%); }
+.burnout-name-form input,
+.burnout-name-form button {
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+.burnout-name-form input { display: block; width: 100%; margin-top: 4px; background: var(--ground); }
+.burnout-name-form button { background: var(--raised); cursor: pointer; }
+.burnout-name-form button:disabled { opacity: .65; cursor: wait; }
+.burnout-name-status { grid-column: 1 / -1; }
+.burnout-name-status:empty { display: none; }
+.burnout-name-status[role="alert"] { color: var(--theme-error, var(--ink)); }
+
+.burnout-native .project-list a.project-row .primary,
+.burnout-native .project-list a.project-row .meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.burnout-source-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.burnout-source-unavailable { color: var(--theme-error, var(--ink)); }
+
+@media (max-width: 819px) {
+  .burnout-native .page-head { flex-wrap: wrap; gap: 12px; }
+  .burnout-native .page-head .filters { flex-wrap: wrap; }
+}
+
+.burnout-notifications-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: auto 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.burnout-notifications-button:is(:hover, :focus-visible),
+.burnout-titlebar:has(#burnout-notifications:popover-open) .burnout-notifications-button {
+  background: var(--theme-hover, var(--raised));
+}
+#burnout-notifications {
+  position: fixed;
+  box-sizing: border-box;
+  inset: 49px min(138px, 18vw) auto auto;
+  width: min(512px, calc(100vw - min(138px, 18vw) - 12px));
+  height: min(520px, calc(100dvh - 61px));
+  margin: 0;
+  padding: 20px;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px #0004;
+}
+#burnout-notifications:popover-open { display: flex; flex-direction: column; }
+#burnout-notifications h2 { margin: 0; font-size: 16px; line-height: 24px; }
+.burnout-notifications-center {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-block: 12px;
+}
+.burnout-notifications-symbol {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: var(--raised);
+  color: var(--secondary);
+}
+.burnout-notice-summary { font-size: 16px; font-weight: 600; }
+.burnout-notice-detail {
+  max-width: 32ch;
+  margin: 6px 0 0;
+  color: var(--secondary);
+  line-height: 1.45;
+}
+.burnout-notice-projects {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.burnout-notice-projects:hover { background: var(--raised); }
