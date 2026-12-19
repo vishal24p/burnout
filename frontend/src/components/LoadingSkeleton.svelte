@@ -47,7 +47,7 @@
           <p class="meta">Usage totals appear after the first valid snapshot.</p>
         </div>
       {:else if overview || project}
-        <div class="metrics">
+        <div class="skeleton-metrics">
           {#each metrics as label (label)}
             <div>
               <span>{label}</span>
@@ -160,10 +160,10 @@
   p, h1, h2 { margin: 0; }
   button:disabled { opacity: .5; cursor: default; }
   .sk { display: block; border-radius: 4px; max-width: 100%; background: var(--raised); }
-  .metrics, .panels, .split, .settings, .limits { display: grid; gap: 20px; }
-  .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 0 12px; }
-  .metrics > div, .limits > div, .setting > div { display: grid; gap: 10px; min-width: 0; }
-  .metrics span, .limits span { font-size: 14px; color: var(--secondary); }
+  .skeleton-metrics, .panels, .split, .settings, .limits { display: grid; gap: 20px; }
+  .skeleton-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 0 12px; }
+  .skeleton-metrics > div, .limits > div, .setting > div { display: grid; gap: 10px; min-width: 0; }
+  .skeleton-metrics span, .limits span { font-size: 14px; color: var(--secondary); }
   .panels { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
   .skeleton-panel, .split {
     min-width: 0;
@@ -189,7 +189,7 @@
   .scan { display: grid; justify-items: center; text-align: center; align-content: center; gap: 16px; min-height: 300px; }
   progress { width: min(360px, 100%); accent-color: var(--accent); }
   @media (max-width: 800px) {
-    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .skeleton-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panels, .settings { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

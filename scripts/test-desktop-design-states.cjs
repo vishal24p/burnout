@@ -170,6 +170,16 @@ const property = (key) => sessionStorage.getItem(key);
         const box = await skeleton.boundingBox();
         const main = await page.locator("main").boundingBox();
         assert.ok(box.x >= main.x && box.x + box.width <= main.x + main.width + 1);
+        if (["01", "03", "11", "13"].includes(route)) {
+          const metrics = skeleton.locator(".metrics, .skeleton-metrics");
+          const borders = await metrics.evaluate(row =>
+            [row, ...row.children].flatMap(node => {
+              const css = getComputedStyle(node);
+              return [css.borderTopWidth, css.borderBottomWidth, css.borderLeftWidth, css.borderRightWidth];
+            }),
+          );
+          assert.ok(borders.every(width => width === "0px"), "loading metric placeholders have no divider lines");
+        }
         if (route === "32") {
           assert.equal(await skeleton.locator("progress:not([value])").count(), 1);
           assert.equal(await skeleton.getByText(/files read/).count(), 0);
