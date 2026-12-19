@@ -34,6 +34,25 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     });
     await page.goto(base);
     await page.getByRole("heading", { name: "Monitoring", exact: true }).waitFor();
+    const refresh = page.getByRole("button", { name: "Refresh page", exact: true });
+    assert.equal(await refresh.getAttribute("title"), null, "no operating-system Refresh tooltip");
+    await refresh.hover();
+    await page.locator(".burnout-refresh-tip").waitFor({ timeout: 2000 });
+    await page.mouse.move(500, 400);
+    await page.locator(".burnout-refresh-tip").waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    const rail = page.locator("#burnout-navigation");
+    for (const name of ["Overview", "Projects"]) {
+      const item = rail.getByRole("link", { name, exact: true });
+      await item.hover();
+      const text = item.locator("span");
+      await text.waitFor();
+      const [label, nav] = await Promise.all([text.boundingBox(), rail.boundingBox()]);
+      assert.ok(label.x >= nav.x && label.x + label.width <= nav.x + nav.width,
+        name + " label must stay in the sidebar");
+      assert.equal(await item.evaluate(node => getComputedStyle(node, "::after").content), "none");
+    }
+    await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
     const account = page.getByRole("button", { name: "Account", exact: true });
     await account.click();
     await page.locator("#burnout-account .burnout-account-name").getByText("Initial Name", { exact: true }).waitFor();

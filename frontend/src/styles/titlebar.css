@@ -63,23 +63,19 @@ html.burnout-native, html.burnout-native body {
   width: 61px !important;
   padding-inline: 12.5px !important;
 }
-.burnout-collapsed #burnout-navigation a.nav > span { display: none; }
 .burnout-native.burnout-collapsed #burnout-navigation .nav {
-  position: relative;
+  flex-direction: column;
   justify-content: center;
+  gap: 3px;
+  min-height: 46px;
   padding-inline: 0;
 }
-.burnout-collapsed #burnout-navigation a.nav:is(:hover, :focus-visible)::after {
-  content: attr(aria-label);
-  position: absolute;
-  left: calc(100% + 8px);
-  padding: 7px 9px;
-  border-radius: 8px;
+.burnout-native.burnout-collapsed #burnout-navigation a.nav > span {
+  flex: none;
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0;
   white-space: nowrap;
-  color: var(--ground);
-  background: var(--ink);
-  pointer-events: none;
-  z-index: 5;
 }
 .burnout-caption { flex: 1; min-width: 0; }
 .burnout-native .burnout-titlebar { z-index: 30; }
@@ -138,7 +134,27 @@ html.burnout-native, html.burnout-native body {
   background: transparent;
   cursor: pointer;
 }
-.burnout-refresh-button { margin-inline-start: 6px; }
+.burnout-refresh-button { position: relative; margin-inline-start: 6px; }
+.burnout-refresh-tip {
+  display: none;
+  position: absolute;
+  inset-inline-start: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 12px/16px var(--sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.burnout-refresh-button:focus-visible > .burnout-refresh-tip { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .burnout-refresh-button:hover > .burnout-refresh-tip { display: block; }
+}
 .burnout-refresh-button:is(:hover, :focus-visible),
 .burnout-account-button:is(:hover, :focus-visible),
 .burnout-titlebar:has(#burnout-account:popover-open) .burnout-account-button {

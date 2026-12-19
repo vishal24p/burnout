@@ -81,7 +81,6 @@
     type="button"
     class="burnout-refresh-button"
     aria-label="Refresh page"
-    title="Refresh page"
     onclick={() => location.reload()}
   >
     <svg
@@ -97,6 +96,7 @@
     >
       <use href="./assets/lucide.svg#rotate-cw" />
     </svg>
+    <span class="burnout-refresh-tip" aria-hidden="true">Refresh page</span>
   </button>
   <div class="burnout-caption" data-tauri-drag-region></div>
   <RamPanel />
