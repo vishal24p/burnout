@@ -11,7 +11,7 @@ const document = {
   createElement: () => ({ style: {}, setAttribute() {}, remove() { notice = null; } }),
 };
 const window = {};
-vm.runInNewContext(fs.readFileSync('ui/status.js', 'utf8'), { window, document });
+vm.runInNewContext(fs.readFileSync('frontend/src/controls/status.js', 'utf8'), { window, document });
 window.burnoutStatus({paused:true, sourceAvailable:false, usage:{errors:2, conflicting_sessions:1}});
 assert.match(notice.textContent, /paused/);
 assert.match(notice.textContent, /unavailable/);

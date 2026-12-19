@@ -1,3 +1,5 @@
+import { link, notice } from "../controls/live-states.js";
+
 export default function init() {
   const burnout = window.burnout;
   const demo = {
@@ -257,10 +259,17 @@ export default function init() {
             "With activity",
           ],
         ]) +
-        '<div class="columns"><section class="panel trend-panel" aria-labelledby="trend-title"><div class="row"><h2 id="trend-title">Usage over time</h2><span class="chart-unit" id="chart-period"></span></div><div id="plot"></div><p class="section-note">Estimates use local rates, not actual quota deductions.</p></section><section class="panel quota-panel" aria-label="Usage limits"><h2>Usage limits</h2><div class="quota-windows">' +
-        quotaGauge("5-hour window", 10, "Resets in 2 hr 18 min") +
-        quotaGauge("Weekly window", 5, "Resets on Dec 3") +
-        "</div></section></div>";
+        '<div class="columns"><section class="panel trend-panel" aria-labelledby="trend-title"><div class="row"><h2 id="trend-title">Usage over time</h2><span class="chart-unit" id="chart-period"></span></div><div id="plot"></div><p class="section-note">Estimates use local rates, not actual quota deductions.</p></section><section class="panel quota-panel" aria-label="Usage limits"><h2>Usage limits</h2></section></div>';
+      if (!ss.length) {
+        $("#plot").append(
+          notice(
+            "No usage in this date range",
+            "Choose a wider range or start a monitored Codex session.",
+            [link("Open Projects", "02.html")],
+          ),
+        );
+        return;
+      }
       const plot = $("#plot");
       plot.classList.add("hover-plot");
       const dayMs = 86400000,
@@ -579,6 +588,15 @@ export default function init() {
     if ($("#search-projects"))
       $("#search-projects").addEventListener("input", directory);
     render();
+    const params = new URLSearchParams(location.search);
+    if (
+      ["approval", "approvalFailed"].includes(
+        document.documentElement.dataset.designState,
+      ) ||
+      params.has("review")
+    ) {
+      burnout.reviewFirstPending();
+    }
     burnout.ready();
     burnout.watch((next) => {
       const selected = pick?.id;

@@ -89,7 +89,11 @@ fn automatic_tracking_includes_new_projects_but_respects_ignored() {
     let home = sandbox("automatic-tracking");
     fs::create_dir_all(home.join("sessions")).unwrap();
     fs::write(home.join("sessions/a.jsonl"), rollout("one", "/new", 10)).unwrap();
-    fs::write(home.join("sessions/b.jsonl"), rollout("two", "/ignored", 20)).unwrap();
+    fs::write(
+        home.join("sessions/b.jsonl"),
+        rollout("two", "/ignored", 20),
+    )
+    .unwrap();
     let mut prefs = Preferences::default();
     prefs.ignored.insert("/ignored".into());
     let mut index = Index::default();
@@ -499,6 +503,96 @@ fn subagent_uses_indexed_parent_title_without_guessing() {
     let mut prefs = Preferences::default();
     prefs.approved.insert("/p".into());
     let result = Index::default().scan(&home, &prefs).unwrap();
-    assert_eq!(result.projects["/p"][0].title.as_deref(), Some("Named task · Subagent (Scout)"));
+    assert_eq!(
+        result.projects["/p"][0].title.as_deref(),
+        Some("Named task · Subagent (Scout)")
+    );
     fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn a_stopped_project_keeps_frozen_usage_and_forgetting_clears_it() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = std::env::temp_dir().join(format!("burnout-stopped-{}", std::process::id()));
+    let dir = home.join("sessions");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("session.jsonl");
+    let path = "/stopped/project";
+    let write = |tokens: u64| {
+        let meta = serde_json::json!({"type":"session_meta","payload":{"id":"stable","cwd":path}});
+        let event = serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":tokens}}}});
+        fs::write(&file, format!("{meta}\n{event}\n")).unwrap();
+    };
+    write(10);
+    let mut prefs = Preferences {
+        auto_track_projects: true,
+        ..Preferences::default()
+    };
+    let mut index = Index::default();
+    let first = index.scan(&home, &prefs).unwrap();
+    prefs
+        .stopped
+        .insert(path.into(), first.projects[path].clone());
+    let roundtrip = serde_json::to_string(&prefs).unwrap();
+    let mut prefs: Preferences = serde_json::from_str(&roundtrip).unwrap();
+    write(100);
+    let stopped = index.scan(&home, &prefs).unwrap();
+    assert_eq!(stopped.projects[path][0].total(), 10);
+    assert!(!stopped.pending.contains(&path.to_owned()));
+    index.record_forgotten(&mut prefs);
+    assert!(index.scan(&home, &prefs).unwrap().projects[path].is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn pausing_preserves_usage_even_with_a_new_index() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = std::env::temp_dir().join(format!("burnout-paused-frozen-{}", std::process::id()));
+    let dir = home.join("sessions");
+    fs::create_dir_all(&dir).unwrap();
+    let path = "/paused/project";
+    let file = dir.join("session.jsonl");
+    let write = |tokens: u64| {
+        let meta = serde_json::json!({"type":"session_meta","payload":{"id":"stable","cwd":path}});
+        let event = serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":tokens}}}});
+        fs::write(&file, format!("{meta}\n{event}\n")).unwrap();
+    };
+    let mut prefs = Preferences {
+        auto_track_projects: true,
+        ..Preferences::default()
+    };
+    write(17);
+    let first = Index::default().scan(&home, &prefs).unwrap();
+    prefs.paused = true;
+    prefs.paused_usage = Some(first.projects);
+    write(100);
+    let mut fresh = Index::default();
+    let paused = fresh.scan(&home, &prefs).unwrap();
+    assert_eq!(paused.projects[path][0].total(), 17);
+    assert_eq!(paused.reparsed, 0);
+    prefs.paused = false;
+    prefs.paused_usage = None;
+    assert_eq!(
+        fresh.scan(&home, &prefs).unwrap().projects[path][0].total(),
+        100
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn only_a_recorded_abort_marks_the_latest_turn_interrupted() {
+    let meta = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/project\"}}\n";
+    let abort = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_aborted\"}}\n";
+    let resumed = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n";
+    let parse_case = |text: &str| {
+        parse(Cursor::new(text))
+            .unwrap()
+            .unwrap()
+            .latest_turn_interrupted
+    };
+    assert!(!parse_case(meta));
+    assert!(parse_case(&format!("{meta}{abort}")));
+    assert!(!parse_case(&format!("{meta}{abort}{resumed}")));
 }

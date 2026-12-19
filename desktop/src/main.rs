@@ -11,8 +11,8 @@ use tauri::{
 };
 
 mod limits;
-mod startup_bounds;
 mod notifications;
+mod startup_bounds;
 use tauri_plugin_dialog::DialogExt;
 
 struct AppState {
@@ -31,6 +31,9 @@ struct View {
     notifications_enabled: bool,
     auto_track_projects: bool,
     source_available: bool,
+    approved: Vec<String>,
+    ignored: Vec<String>,
+    stopped: Vec<String>,
     usage: Snapshot,
 }
 
@@ -82,6 +85,9 @@ async fn snapshot(app: AppHandle) -> Result<View, String> {
             notifications_enabled: prefs.notifications_enabled,
             auto_track_projects: prefs.auto_track_projects,
             source_available: source_available(&source),
+            approved: prefs.approved.iter().cloned().collect(),
+            ignored: prefs.ignored.iter().cloned().collect(),
+            stopped: prefs.stopped.keys().cloned().collect(),
             usage: {
                 let mut permitted = prefs.clone();
                 permitted.paused |= !permitted.setup;
@@ -114,6 +120,36 @@ async fn profile_name(app: AppHandle, name: Option<String>) -> Result<Option<Str
 }
 
 #[tauri::command]
+async fn project_folder_available(app: AppHandle, path: String) -> Option<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        {
+            let guard = state.engine.lock().ok()?;
+            if !guard.0.stopped.contains_key(&path) && !guard.1.has_project(&path) {
+                return None;
+            }
+        }
+        let path = PathBuf::from(path);
+        if !path.is_absolute() || path.to_string_lossy().starts_with(r"\\") {
+            return None;
+        }
+        match std::fs::metadata(path) {
+            Ok(meta) => Some(meta.is_dir()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+            Err(_) => None,
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+fn quit_burnout(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: State<AppState> = app.state();
@@ -140,6 +176,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 }
                 prefs.setup = true;
                 prefs.paused = false;
+                prefs.paused_usage = None;
             }
             "skip" => {
                 prefs.setup = true;
@@ -156,8 +193,20 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 set_startup(enabled)?;
                 prefs.start_with_windows = enabled;
             }
-            "pause" => prefs.paused = true,
-            "resume" => prefs.paused = false,
+            "pause" => {
+                if !saved.paused {
+                    let usage = index.scan(&root(saved, &state), saved).map_err(|e| e.to_string())?;
+                    if usage.errors != 0 {
+                        return Err("Could not save a complete snapshot before pausing.".into());
+                    }
+                    prefs.paused_usage = Some(usage.projects);
+                }
+                prefs.paused = true;
+            }
+            "resume" => {
+                prefs.paused = false;
+                prefs.paused_usage = None;
+            }
             "choose" => {
                 let folder = selected.ok_or("No folder selected")?;
                 if !source_available(&folder) {
@@ -167,6 +216,9 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                     );
                 }
                 prefs.codex_home = Some(folder);
+                if prefs.codex_home != saved.codex_home {
+                    prefs.paused_usage = None;
+                }
             }
             "approve" | "ignore" => {
                 if !saved.setup {
@@ -183,6 +235,26 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                     prefs.approved.insert(project);
                 } else {
                     prefs.ignored.insert(project);
+                }
+            }
+            "stop-project" | "allow-project" => {
+                if !saved.setup { return Err("Finish setting up Burnout first.".into()); }
+                let project = path.ok_or("Project required")?;
+                if op == "stop-project" {
+                    let data = index.scan(&root(saved, &state), saved).map_err(|e| e.to_string())?;
+                    if data.errors != 0 {
+                        return Err("Could not verify all session files. Monitoring permission was not changed.".into());
+                    }
+                    let sessions = data.projects.get(&project).cloned()
+                        .or_else(|| saved.approved.contains(&project).then(Vec::new))
+                        .ok_or("Project is not being monitored")?;
+                    prefs.approved.remove(&project);
+                    prefs.stopped.insert(project, sessions);
+                } else {
+                    let stopped = prefs.stopped.remove(&project).is_some();
+                    let ignored = prefs.ignored.remove(&project);
+                    if !ignored && !stopped { return Err("Project is not stopped or ignored".into()); }
+                    prefs.approved.insert(project);
                 }
             }
             "forget" => {
@@ -269,20 +341,32 @@ fn fit_startup_window(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 fn set_startup(enabled: bool) -> Result<(), String> {
-    let executable = std::env::current_exe().map_err(|_| "Cannot find the application executable")?;
+    let executable =
+        std::env::current_exe().map_err(|_| "Cannot find the application executable")?;
     let mut cmd = std::process::Command::new("reg.exe");
     #[cfg(windows)]
-    { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     if enabled {
         cmd.args(["add", key, "/v", "Burnout", "/t", "REG_SZ", "/d"])
-            .arg(format!("\"{}\"", executable.display())).arg("/f");
+            .arg(format!("\"{}\"", executable.display()))
+            .arg("/f");
     } else {
         cmd.args(["delete", key, "/v", "Burnout", "/f"]);
     }
-    let output = cmd.output().map_err(|_| "Could not update Windows startup")?;
-    if output.status.success() || (!enabled && String::from_utf8_lossy(&output.stderr).contains("unable to find")) { Ok(()) }
-    else { Err("Could not update Windows startup".into()) }
+    let output = cmd
+        .output()
+        .map_err(|_| "Could not update Windows startup")?;
+    if output.status.success()
+        || (!enabled && String::from_utf8_lossy(&output.stderr).contains("unable to find"))
+    {
+        Ok(())
+    } else {
+        Err("Could not update Windows startup".into())
+    }
 }
 
 fn main() {
@@ -311,12 +395,20 @@ fn main() {
                         if prefs.setup && !prefs.paused && prefs.notifications_enabled {
                             let source = root(prefs, &state);
                             match index.scan(&source, prefs) {
-                                Ok(snapshot) if snapshot.errors == 0 => tracker.pending(true, &snapshot.pending),
+                                Ok(snapshot) if snapshot.errors == 0 => {
+                                    tracker.pending(true, &snapshot.pending)
+                                }
                                 _ => Vec::new(),
                             }
-                        } else { tracker.pending(false, &[]) }
-                    } else { Vec::new() };
-                    if !batch.is_empty() && notifications::notify(&notification_app, batch.len()).is_ok() {
+                        } else {
+                            tracker.pending(false, &[])
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    if !batch.is_empty()
+                        && notifications::notify(&notification_app, batch.len()).is_ok()
+                    {
                         tracker.delivered(batch);
                     }
                     std::thread::sleep(std::time::Duration::from_secs(20));
@@ -337,7 +429,22 @@ fn main() {
                     true,
                     None::<&str>,
                 )?;
-                let menu = tauri::menu::Menu::with_items(app, &[&show, &quit])?;
+                let settings = tauri::menu::MenuItem::with_id(
+                    app,
+                    "settings",
+                    "Settings",
+                    true,
+                    None::<&str>,
+                )?;
+                let monitoring = tauri::menu::MenuItem::with_id(
+                    app,
+                    "monitoring",
+                    "Pause or resume monitoring",
+                    true,
+                    None::<&str>,
+                )?;
+                let menu =
+                    tauri::menu::Menu::with_items(app, &[&show, &monitoring, &settings, &quit])?;
                 let mut tray = tauri::tray::TrayIconBuilder::with_id("main")
                     .menu(&menu)
                     .tooltip("Burnout");
@@ -347,6 +454,18 @@ fn main() {
                 tray.on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "settings" | "monitoring" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let page = if event.id.as_ref() == "settings" {
+                                "06"
+                            } else {
+                                "26"
+                            };
+                            let _ = w.eval(format!("location.assign('/screens/{page}.html')"));
                             let _ = w.show();
                             let _ = w.set_focus();
                         }
@@ -370,7 +489,11 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
-                let keep = state.engine.lock().map(|guard| guard.0.keep_in_tray).unwrap_or(false);
+                let keep = state
+                    .engine
+                    .lock()
+                    .map(|guard| guard.0.keep_in_tray)
+                    .unwrap_or(false);
                 if keep && window.app_handle().tray_by_id("main").is_some() {
                     api.prevent_close();
                     let _ = window.hide();
@@ -381,7 +504,9 @@ fn main() {
             snapshot,
             change,
             profile_name,
-            account_limits
+            account_limits,
+            project_folder_available,
+            quit_burnout
         ])
         .run(tauri::generate_context!())
         .expect("Burnout could not start");

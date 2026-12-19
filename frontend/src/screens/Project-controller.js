@@ -1,3 +1,5 @@
+import { button, link, notice } from "../controls/live-states.js";
+
 export default function init() {
   const burnout = window.burnout;
   const demo = {
@@ -9,14 +11,24 @@ export default function init() {
   (async function app() {
     const { projects, view, projectIndex } = await burnout.setup(demo);
     const project = projects[projectIndex];
+    const params = new URLSearchParams(location.search);
+    const design = document.documentElement.dataset.designState;
     let start = burnout.boundary("2026-11-24", 6),
       end = burnout.boundary("2026-11-30", 0),
       draftStart = start,
       draftEnd = end,
       month = new Date(2026, 10, 1),
       mode = "Last 7 days",
-      pick = null,
-      group = "Role";
+      pick =
+        project.sessions.find((s) => s.id === params.get("session")) ??
+        (["sessionByRole", "sessionByModel"].includes(design)
+          ? project.sessions.find((s) => s.date >= start && s.date <= end)
+          : null) ??
+        null,
+      group =
+        params.get("group") === "model" || design === "sessionByModel"
+          ? "Model"
+          : "Role";
     const $ = (s) => document.querySelector(s),
       fmt = (v) =>
         Number.isFinite(v) ? v.toFixed(2) : String.fromCodePoint(8212),
@@ -322,6 +334,19 @@ export default function init() {
     function detail() {
       const ss = visible(project);
       if (pick !== null && !ss.includes(pick)) pick = null;
+      if (!ss.length) {
+        $("#content").replaceChildren(
+          notice(
+            "No sessions in this date range",
+            "No usage was recorded for these dates.",
+            [
+              button("Change date range", () => $("#date-trigger").click()),
+              link("Back to Projects", "02.html"),
+            ],
+          ),
+        );
+        return;
+      }
       const rows = allrows(pick ? [pick] : ss),
         [t, c] = sum(rows),
         [pt, pc] = sum(allrows(ss)),
@@ -556,6 +581,21 @@ export default function init() {
       if (typeof ResizeObserver !== "undefined") {
         window.sessionTitleObserver = new ResizeObserver(measureTitle);
         window.sessionTitleObserver.observe(title);
+      }
+      const annotation = pick?.interrupted
+        ? "Codex recorded that the latest turn was interrupted. Saved usage is still available."
+        : pick?.state === "Partial telemetry"
+          ? "This session has incomplete telemetry. Its final outcome is unknown."
+          : ss.some((session) => session.state === "Partial telemetry")
+            ? "Some usage records are incomplete. Credits may be unavailable."
+            : allrows(ss).some((row) => !Number.isFinite(row[4]))
+              ? "Estimated credits are unavailable for some models or records."
+              : null;
+      if (annotation) {
+        const message = document.createElement("p");
+        message.className = "meta live-status";
+        message.textContent = annotation;
+        $("#content").prepend(message);
       }
       const query = $("#session-query");
       query.value = window.sessionQuery || "";

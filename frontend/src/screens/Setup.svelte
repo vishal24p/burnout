@@ -13,9 +13,11 @@
       <div class="op-row">
         <div>
           <strong>Codex session files</strong>
-          <p>Local directory detected</p>
+          <p id="setup-source-description">Checking local session files…</p>
         </div>
-        <span class="op-muted">Found</span>
+        <span class="op-muted" id="setup-source-status" role="status">
+          Checking
+        </span>
       </div>
       <div class="op-row">
         <div>

@@ -3,6 +3,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import styles from "./src/styles/routes.json";
+import designStates from "./src/design-states.json";
 
 export default defineConfig({
   base: "./",
@@ -15,7 +16,8 @@ export default defineConfig({
         const out = resolve("../desktop/ui-dist");
         const html = readFileSync(resolve(out, "index.html"), "utf8");
         mkdirSync(resolve(out, "screens"), { recursive: true });
-        for (const [page, sheets] of Object.entries(styles)) {
+        for (const [page, { view }] of Object.entries(designStates)) {
+          const sheets = styles[view as keyof typeof styles];
           const css = sheets
             .map((name) => readFileSync(`src/styles/${name}.css`, "utf8"))
             .join("\n");

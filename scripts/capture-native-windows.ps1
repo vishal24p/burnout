@@ -227,6 +227,40 @@ try {
     [void](Wait-For { Find-Name "v$declaredVersion" } 'version in Settings')
     Write-Host "Verified that the Windows executable and Settings both report v$declaredVersion."
     Save-Window '04-settings.png' 'Monitoring'
+    Invoke-Control 'Manage projects'
+    [void](Wait-For { Find-Name 'Monitoring permissions' } 'real monitoring permissions')
+    Invoke-Control 'Stop monitoring'
+    [void](Wait-For { Find-Name 'Stopped' } 'persisted stopped state')
+    if ($corruptPrefs) {
+        $stored = Get-Content -LiteralPath $corruptPrefs -Raw | ConvertFrom-Json
+        $pausedProjects = @($stored.stopped.PSObject.Properties)
+        if ($pausedProjects.Count -ne 1 -or @($pausedProjects[0].Value).Count -eq 0) {
+            throw 'Stopping monitoring did not preserve the project session totals.'
+        }
+    }
+    Invoke-Control 'Allow monitoring'
+    [void](Wait-For { (Find-Name 'Stop monitoring') -and -not (Find-Name 'Stopped') } 'permission restored')
+    Save-Window '09-monitoring-permissions.png' 'Monitoring permissions'
+    Write-Host 'Verified stop/resume permissions and preserved session usage with real Windows IPC.'
+    Invoke-Control 'Back to Projects'
+    [void](Wait-For { Find-Name 'Search projects' } 'return from permissions')
+    Click-ClientPoint 81.5 24.5
+    Invoke-Control 'Settings'
+    Invoke-Control 'Tray controls'
+    [void](Wait-For { Find-Name 'System tray' } 'tray controls')
+    Invoke-Control 'Pause monitoring'
+    [void](Wait-For { Find-Name 'Resume monitoring' } 'pause from tray controls')
+    if ($corruptPrefs) {
+        $stored = Get-Content -LiteralPath $corruptPrefs -Raw | ConvertFrom-Json
+        if (-not $stored.paused -or @($stored.paused_usage.PSObject.Properties).Count -lt 1) {
+            throw 'Tray pause did not persist the last usage snapshot.'
+        }
+    }
+    Invoke-Control 'Resume monitoring'
+    [void](Wait-For { Find-Name 'Pause monitoring' } 'resume from tray controls')
+    Save-Window '10-tray-controls.png' 'System tray'
+    Invoke-Control 'Settings'
+    [void](Wait-For { Find-Name "v$declaredVersion" } 'return from tray controls')
     $handle = $app.MainWindowHandle
     # The captures start maximized. Restoring a minimized maximized window
     # returns it to maximized, so normalize the state before testing the toggle.

@@ -5,14 +5,28 @@ export function showAccountLimits(panel, account, invoke) {
   const body = el("div", "account-limits-body");
   body.append(el("p", "section-note", "Loading current account usage…"));
   panel.replaceChildren(title, body);
-  let active = true;
+  let busy = false;
+  const unavailable = () => {
+    body.replaceChildren(
+      el(
+        "p",
+        "section-note",
+        "Usage limits unavailable. Check Codex sign-in and try again.",
+      ),
+      retry,
+    );
+  };
+  const retry = el("button", "control", "Retry");
   const refresh = async () => {
+    if (busy || !panel.isConnected || document.hidden) return;
+    busy = retry.disabled = true;
     try {
       const data = await invoke("account_limits");
-      if (!active) return;
+      if (!panel.isConnected) return;
       const parts = [];
       if (data.plan) parts.push(el("p", "section-note", `Plan: ${data.plan}`));
       const windows = el("div", "quota-windows");
+      let exhausted = false;
       for (const [index, window] of [data.primary, data.secondary].entries()) {
         if (!window || !Number.isFinite(window.used_percent)) continue;
         const minutes = window.window_minutes;
@@ -28,6 +42,7 @@ export function showAccountLimits(panel, account, invoke) {
                   : `Usage window ${index + 1}`;
         const remaining = Math.max(0, Math.min(100, 100 - window.used_percent));
         const text = `${remaining.toFixed(1)}%`;
+        exhausted ||= remaining === 0;
         const item = el("div", "quota-window");
         item.dataset.quotaState =
           remaining <= 10 ? "critical" : remaining <= 25 ? "low" : "normal";
@@ -58,8 +73,19 @@ export function showAccountLimits(panel, account, invoke) {
         item.append(meta);
         windows.append(item);
       }
-      if (windows.children.length) parts.push(windows);
-      else parts.push(el("p", "section-note", "Usage limits unavailable."));
+      if (!windows.children.length) {
+        unavailable();
+        return;
+      }
+      parts.push(windows);
+      if (exhausted)
+        parts.push(
+          el(
+            "p",
+            "section-note",
+            "An observed limit is exhausted. Local monitoring remains available.",
+          ),
+        );
       if (data.checked_at)
         parts.push(
           el(
@@ -69,27 +95,19 @@ export function showAccountLimits(panel, account, invoke) {
           ),
         );
       body.replaceChildren(...parts);
-    } catch (_) {
-      if (active)
-        body.replaceChildren(
-          el(
-            "p",
-            "section-note",
-            "Current account limits unavailable. Check Codex sign-in and try again.",
-          ),
-        );
+    } catch {
+      if (panel.isConnected) unavailable();
+    } finally {
+      busy = retry.disabled = false;
     }
   };
+  retry.onclick = refresh;
   refresh();
   const timer = setInterval(() => {
-    if (!document.hidden) refresh();
+    if (!panel.isConnected) clearInterval(timer);
+    else void refresh();
   }, 60000);
-  window.addEventListener(
-    "pagehide",
-    () => {
-      active = false;
-      clearInterval(timer);
-    },
-    { once: true },
-  );
+  window.addEventListener("pagehide", () => clearInterval(timer), {
+    once: true,
+  });
 }

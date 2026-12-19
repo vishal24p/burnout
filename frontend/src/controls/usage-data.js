@@ -36,6 +36,7 @@ export const projectRows = (data) =>
       date: hasDate(s.timestamp) ? s.timestamp.slice(0, 10) : "Unknown date",
       t: hasDate(s.timestamp) ? s.timestamp.slice(11, 16) : "",
       state: s.partial ? "Partial telemetry" : "Recorded",
+      interrupted: s.latest_turn_interrupted === true,
       rows: s.usage.map((u) => [
         s.role || "Unknown role",
         u.model,

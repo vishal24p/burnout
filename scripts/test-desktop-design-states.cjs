@@ -1,0 +1,277 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const states = require("../frontend/src/design-states.json");
+
+const root =
+  (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") +
+  "/desktop/ui-dist/screens/";
+const project = "C:/Actual Project";
+const pending = "C:/Pending Project";
+const id = "session-real";
+const property = (key) => sessionStorage.getItem(key);
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    args: ["--no-sandbox"],
+  });
+  try {
+    for (const [route, { view, state }] of Object.entries(states)) {
+      const page = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+      });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript(
+        ({ route, project, pending, id }) => {
+          const fail = new Set(["15", "17", "18", "19", "27"]);
+          let samples = 0;
+          let limits = 0;
+          window.__TAURI_INTERNALS__ = {
+            invoke: async (name, args) => {
+              if (name === "profile_name") return "Fixture Account";
+              if (name === "project_folder_available") return route !== "37";
+              if (name === "quit_burnout") {
+                sessionStorage.setItem("quit", "yes");
+                return null;
+              }
+              if (name === "account_limits") {
+                if (["28", "29", "31"].includes(route) && limits++ === 0)
+                  throw Error("fixture limits unavailable");
+                return {
+                  plan: "Fixture",
+                  primary: {
+                    used_percent: route === "30" ? 100 : 34,
+                    window_minutes: 300,
+                  },
+                };
+              }
+              if (name === "change") {
+                const op = args.op;
+                if (route === "35") throw Error("fixture write failure");
+                if (
+                  route === "36" &&
+                  op === "approve" &&
+                  !sessionStorage.getItem("retry")
+                ) {
+                  sessionStorage.setItem("retry", "yes");
+                  throw Error("fixture approval write failure");
+                }
+                if (["24", "41"].includes(route) && op === "forget")
+                  throw Error("fixture history write failure");
+                sessionStorage.setItem("last-op", op);
+                return null;
+              }
+              assertName(name);
+              if (fail.has(route)) throw Error("fixture read failure");
+              if (
+                route === "31" &&
+                samples++ > 0 &&
+                !sessionStorage.getItem("allow-refresh")
+              )
+                throw Error("fixture refresh failure");
+              if (["11", "12", "13", "14", "32"].includes(route))
+                await new Promise((resolve) => setTimeout(resolve, 250));
+              const stopped =
+                sessionStorage.getItem("last-op") === "stop-project";
+              const timestamp = new Date(
+                Date.now() - (route === "20" ? 90 : 0) * 86400000,
+              ).toISOString();
+              const session = {
+                id,
+                title: "Actual recorded session",
+                timestamp,
+                role: "developer",
+                partial: ["34", "38"].includes(route),
+                latest_turn_interrupted: route === "38",
+                usage: [
+                  {
+                    model: "fixture-model",
+                    effort: "high",
+                    tokens: 1847,
+                    estimated_credits: ["33", "34", "38"].includes(route)
+                      ? null
+                      : 1.7,
+                  },
+                ],
+              };
+              return {
+                setup: !["21", "39"].includes(route),
+                paused:
+                  ["23"].includes(route) ||
+                  sessionStorage.getItem("last-op") === "pause",
+                sourceAvailable: !["22", "39"].includes(route),
+                approved: stopped ? [] : [project],
+                stopped: stopped ? [project] : [],
+                usage: {
+                  projects: ["16", "28"].includes(route)
+                    ? {}
+                    : { [project]: [session] },
+                  pending: ["08", "36"].includes(route) ? [pending] : [],
+                },
+              };
+            },
+          };
+          function assertName(name) {
+            if (name !== "snapshot") throw Error("Unexpected IPC: " + name);
+          }
+        },
+        { route, project, pending, id },
+      );
+      if (route === "31") await page.clock.install();
+      const query =
+        view === "03"
+          ? "?project=" + encodeURIComponent(project) + "&session=" + id
+          : "";
+      if (route === "40" || route === "41") {
+        await page.goto(root + "24.html");
+        await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+        await page
+          .getByRole("button", { name: "Delete history", exact: true })
+          .click();
+        await page.waitForURL("**/" + route + ".html");
+      } else {
+        await page.goto(root + route + ".html" + query);
+      }
+      await page.locator(".burnout-titlebar").waitFor();
+      assert.equal(
+        await page.locator("html").getAttribute("data-design-state"),
+        state,
+      );
+      if (["11", "12", "13", "14", "32"].includes(route)) {
+        await page.locator(".live-loader").waitFor({ state: "visible" });
+        await page.locator(".live-loader").waitFor({ state: "detached" });
+      }
+      const lines = {
+        15: "Couldn't load usage",
+        16: "No monitored projects yet",
+        17: "Couldn't load project",
+        18: "Couldn't load settings",
+        19: "Couldn't load projects",
+        20: "No sessions in this date range",
+        22: "Session folder cannot be read.",
+        23: "Monitoring paused",
+        24: "Delete local history?",
+        25: "Monitoring permissions",
+        26: "System tray",
+        27: "Burnout couldn't start",
+        28: "No usage in this date range",
+        30: "An observed limit is exhausted. Local monitoring remains available.",
+        33: "Estimated credits are unavailable for some models or records.",
+        34: "This session has incomplete telemetry. Its final outcome is unknown.",
+        37: "Project folder unavailable",
+        38: "Codex recorded that the latest turn was interrupted. Saved usage is still available.",
+        39: "No readable session directory found",
+        40: "Local history deleted",
+        41: "Couldn't delete local history",
+      };
+      if (lines[route])
+        await page.getByText(lines[route], { exact: true }).first().waitFor();
+      if (["08", "36"].includes(route)) {
+        await page
+          .getByRole("dialog")
+          .getByText("Pending Project", { exact: true })
+          .waitFor();
+        if (route === "36") {
+          await page
+            .getByRole("button", { name: "Allow monitoring", exact: true })
+            .click();
+          await page
+            .getByText(
+              "Couldn't save your choice. Try again or decide later.",
+              { exact: true },
+            )
+            .waitFor();
+          await page
+            .getByRole("button", { name: "Allow monitoring", exact: true })
+            .click();
+          await page.waitForURL("**/02.html");
+          assert.equal(await page.evaluate(property, "last-op"), "approve");
+        }
+      }
+      if (route === "20") {
+        await page.getByRole("button", { name: "Change date range" }).click();
+        await page.locator("#date-pop").waitFor({ state: "visible" });
+      }
+      if (route === "24") {
+        await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+        await page
+          .getByRole("button", { name: "Delete history", exact: true })
+          .click();
+        await page.waitForURL("**/41.html");
+      }
+      if (route === "25") {
+        await page.getByRole("button", { name: "Stop monitoring" }).click();
+        await page.getByText("Stopped", { exact: true }).waitFor();
+        assert.equal(await page.evaluate(property, "last-op"), "stop-project");
+        await page
+          .getByRole("button", { name: "Allow monitoring", exact: true })
+          .click();
+        await page.getByRole("button", { name: "Stop monitoring" }).waitFor();
+        assert.equal(await page.evaluate(property, "last-op"), "allow-project");
+      }
+      if (route === "26") {
+        await page.getByRole("button", { name: "Pause monitoring" }).click();
+        await page.getByRole("button", { name: "Resume monitoring" }).waitFor();
+        await page.getByRole("button", { name: "Quit Burnout" }).click();
+        await page.waitForFunction(
+          () => sessionStorage.getItem("quit") === "yes",
+        );
+      }
+      if (route === "29") {
+        await page.getByRole("button", { name: "Retry", exact: true }).click();
+        await page.getByRole("meter").first().waitFor();
+      }
+      if (route === "31") {
+        await page.clock.runFor(21000);
+        await page
+          .getByText("Couldn't refresh usage", { exact: true })
+          .waitFor();
+        await page.evaluate(() =>
+          sessionStorage.setItem("allow-refresh", "yes"),
+        );
+        await page
+          .locator(".refresh-failure")
+          .getByRole("button", { name: "Retry", exact: true })
+          .click();
+        await page
+          .getByText("Couldn't refresh usage", { exact: true })
+          .waitFor({ state: "detached" });
+      }
+      if (route === "35") {
+        await page.getByRole("switch", { name: "Start with Windows" }).click();
+        await page
+          .getByText("Could not save this change. Try again.", { exact: true })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByRole("switch", { name: "Start with Windows" })
+            .getAttribute("aria-checked"),
+          "false",
+        );
+      }
+      if (view === "03" && !["17", "20"].includes(route)) {
+        await page
+          .getByRole("heading", { name: "Actual Project", exact: true })
+          .waitFor();
+        await page
+          .getByText("Actual recorded session", { exact: true })
+          .first()
+          .waitFor();
+      }
+      assert.equal(
+        await page.getByText("Paperroom", { exact: true }).count(),
+        0,
+        state,
+      );
+      assert.deepEqual(errors, [], state);
+      console.log(route, state, "passed");
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -34,7 +34,7 @@ impl<R: Read> Read for HashingReader<R> {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Usage {
     pub model: String,
     pub effort: String,
@@ -45,7 +45,7 @@ pub struct Usage {
     pub estimated_credits: Option<f64>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Session {
     pub id: String,
     pub cwd: String,
@@ -58,6 +58,8 @@ pub struct Session {
     agent_nickname: Option<String>,
     pub usage: Vec<Usage>,
     pub partial: bool,
+    #[serde(default)]
+    pub latest_turn_interrupted: bool,
 }
 
 impl Session {
@@ -131,8 +133,18 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                 s.partial = true;
                 continue;
             };
-            if event.kind.as_deref() != Some("token_count") {
-                continue;
+            // Codex's recorded event names, not process activity or inferred outcomes.
+            match event.kind.as_deref() {
+                Some("turn_aborted") => {
+                    s.latest_turn_interrupted = true;
+                    continue;
+                }
+                Some("task_started" | "turn_started" | "task_complete" | "turn_complete") => {
+                    s.latest_turn_interrupted = false;
+                    continue;
+                }
+                Some("token_count") => {}
+                _ => continue,
             }
         }
         let Ok(p) = serde_json::from_str::<Value>(raw.get()) else {
@@ -140,8 +152,18 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         };
         match kind {
             Some("session_meta") if s.id.is_empty() => {
-                s.parent_id = p["parent_thread_id"].as_str().or_else(|| p.pointer("/source/subagent/thread_spawn/parent_thread_id").and_then(Value::as_str)).filter(|v| !v.is_empty()).map(str::to_owned);
-                s.agent_nickname = p["agent_nickname"].as_str().filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control)).map(str::to_owned);
+                s.parent_id = p["parent_thread_id"]
+                    .as_str()
+                    .or_else(|| {
+                        p.pointer("/source/subagent/thread_spawn/parent_thread_id")
+                            .and_then(Value::as_str)
+                    })
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned);
+                s.agent_nickname = p["agent_nickname"]
+                    .as_str()
+                    .filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control))
+                    .map(str::to_owned);
                 s.role = p["agent_role"]
                     .as_str()
                     .or_else(|| {
@@ -293,8 +315,10 @@ pub struct Preferences {
     pub codex_home: Option<PathBuf>,
     pub approved: HashSet<String>,
     pub ignored: HashSet<String>,
+    pub stopped: BTreeMap<String, Vec<Session>>,
     pub forgotten: HashSet<String>,
     pub paused: bool,
+    pub paused_usage: Option<BTreeMap<String, Vec<Session>>>,
     pub start_with_windows: bool,
     pub keep_in_tray: bool,
     pub notifications_enabled: bool,
@@ -471,7 +495,25 @@ fn session_titles(home: &Path) -> HashMap<String, String> {
 }
 
 impl Index {
+    pub fn has_project(&self, path: &str) -> bool {
+        self.files
+            .values()
+            .any(|(_, session)| session.as_ref().is_some_and(|session| session.cwd == path))
+    }
+
     pub fn scan(&mut self, codex_home: &Path, prefs: &Preferences) -> io::Result<Snapshot> {
+        if prefs.paused
+            && let Some(projects) = &prefs.paused_usage
+        {
+            return Ok(Snapshot {
+                projects: projects.clone(),
+                pending: Vec::new(),
+                files: self.files.len(),
+                errors: 0,
+                conflicting_sessions: 0,
+                reparsed: 0,
+            });
+        }
         let mut current = HashSet::new();
         let (mut errors, mut reparsed) = (0, 0);
         if !prefs.paused {
@@ -585,10 +627,10 @@ impl Index {
                 .or_insert(Some((path, s)));
         }
         let titles = session_titles(codex_home);
-        let mut projects: BTreeMap<String, Vec<Session>> = BTreeMap::new();
+        let mut projects = prefs.stopped.clone();
         let mut pending = std::collections::BTreeSet::new();
         for (_, s) in by_id.into_values().flatten() {
-            if prefs.ignored.contains(&s.cwd) {
+            if prefs.ignored.contains(&s.cwd) || prefs.stopped.contains_key(&s.cwd) {
                 continue;
             }
             if prefs.approved.contains(&s.cwd) || prefs.auto_track_projects {
@@ -622,6 +664,18 @@ impl Index {
     }
 
     pub fn record_forgotten(&self, prefs: &mut Preferences) {
+        if let Some(projects) = &mut prefs.paused_usage {
+            for sessions in projects.values_mut() {
+                prefs
+                    .forgotten
+                    .extend(sessions.drain(..).map(|session| session.id));
+            }
+        }
+        for sessions in prefs.stopped.values_mut() {
+            prefs
+                .forgotten
+                .extend(sessions.drain(..).map(|session| session.id));
+        }
         prefs.forgotten.extend(
             self.files
                 .values()

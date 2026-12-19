@@ -1,0 +1,166 @@
+{
+  "01": {
+    "view": "01",
+    "state": "overview"
+  },
+  "02": {
+    "view": "02",
+    "state": "projects"
+  },
+  "03": {
+    "view": "03",
+    "state": "project"
+  },
+  "04": {
+    "view": "03",
+    "state": "otherProject"
+  },
+  "05": {
+    "view": "03",
+    "state": "localProject"
+  },
+  "06": {
+    "view": "06",
+    "state": "settings"
+  },
+  "07": {
+    "view": "02",
+    "state": "projectsWithActivity"
+  },
+  "08": {
+    "view": "01",
+    "state": "approval"
+  },
+  "09": {
+    "view": "03",
+    "state": "sessionByRole"
+  },
+  "10": {
+    "view": "03",
+    "state": "sessionByModel"
+  },
+  "11": {
+    "view": "01",
+    "state": "overviewLoading"
+  },
+  "12": {
+    "view": "02",
+    "state": "projectsLoading"
+  },
+  "13": {
+    "view": "03",
+    "state": "projectLoading"
+  },
+  "14": {
+    "view": "06",
+    "state": "settingsLoading"
+  },
+  "15": {
+    "view": "01",
+    "state": "overviewError"
+  },
+  "16": {
+    "view": "02",
+    "state": "noMonitoredProjects"
+  },
+  "17": {
+    "view": "03",
+    "state": "projectError"
+  },
+  "18": {
+    "view": "06",
+    "state": "settingsError"
+  },
+  "19": {
+    "view": "02",
+    "state": "projectsError"
+  },
+  "20": {
+    "view": "03",
+    "state": "projectEmptyPeriod"
+  },
+  "21": {
+    "view": "21",
+    "state": "setup"
+  },
+  "22": {
+    "view": "22",
+    "state": "sourceUnavailable"
+  },
+  "23": {
+    "view": "23",
+    "state": "monitoringPaused"
+  },
+  "24": {
+    "view": "24",
+    "state": "historyConfirmation"
+  },
+  "25": {
+    "view": "25",
+    "state": "permissions"
+  },
+  "26": {
+    "view": "26",
+    "state": "tray"
+  },
+  "27": {
+    "view": "21",
+    "state": "startupError"
+  },
+  "28": {
+    "view": "01",
+    "state": "usageEmptyPeriod"
+  },
+  "29": {
+    "view": "01",
+    "state": "limitsUnavailable"
+  },
+  "30": {
+    "view": "01",
+    "state": "limitExhausted"
+  },
+  "31": {
+    "view": "01",
+    "state": "refreshFailed"
+  },
+  "32": {
+    "view": "01",
+    "state": "initialScan"
+  },
+  "33": {
+    "view": "03",
+    "state": "creditsUnpriced"
+  },
+  "34": {
+    "view": "03",
+    "state": "telemetryPartial"
+  },
+  "35": {
+    "view": "06",
+    "state": "settingsSaveFailed"
+  },
+  "36": {
+    "view": "01",
+    "state": "approvalFailed"
+  },
+  "37": {
+    "view": "03",
+    "state": "folderUnavailable"
+  },
+  "38": {
+    "view": "03",
+    "state": "sessionOutcomeUnknown"
+  },
+  "39": {
+    "view": "39",
+    "state": "missingSetupSource"
+  },
+  "40": {
+    "view": "40",
+    "state": "historyCleared"
+  },
+  "41": {
+    "view": "41",
+    "state": "historyFailed"
+  }
+}

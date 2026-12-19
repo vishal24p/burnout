@@ -61,6 +61,7 @@
           >
             <i></i>
           </button>
+          <a class="control" href="26.html">Tray controls</a>
         </div>
         <div class="setting">
           <div>

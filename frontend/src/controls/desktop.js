@@ -1,3 +1,12 @@
+import {
+  button,
+  hideLoading,
+  notice,
+  showFailure,
+  showLoading,
+  showPermissions,
+  showRefreshFailure,
+} from "./live-states.js";
 import { el, daysAgo, basename } from "./dom.js";
 import { projectRows } from "./usage-data.js";
 import { showAccountLimits } from "./account-limits.js";
@@ -5,42 +14,16 @@ import { createProfile } from "./profile.js";
 import { wireNotifications } from "./notifications.js";
 import { wireWindowControls } from "./window-controls.js";
 
-export function initializeDesktop(screens) {
+export function initializeDesktop(screens, page, state, livePages) {
   "use strict";
   const invoke = window.__TAURI_INTERNALS__?.invoke;
   const params = new URLSearchParams(location.search);
-  const page = location.pathname.match(/(\d\d)\.html$/)?.[1];
   const desktop = Boolean(invoke);
   const live = desktop;
-  const livePages = [
-    "01",
-    "02",
-    "03",
-    "06",
-    "21",
-    "22",
-    "23",
-    "24",
-    "39",
-    "40",
-    "41",
-  ];
-  if (live && page && !livePages.includes(page)) {
-    location.replace("02.html");
-    return;
-  }
   const root = document.documentElement;
-  if (
-    live &&
-    ["01", "02", "03", "04", "05", "07", "08", "09", "10"].includes(page)
-  ) {
-    root.classList.add("burnout-loading");
-    const style = document.createElement("style");
-    style.textContent =
-      ".burnout-loading .window-shell > main{visibility:hidden}.burnout-loading .window-shell::after{content:'Loading local usage…';position:absolute;top:90px;left:110px;color:#aaa;font:14px sans-serif}";
-    document.head.append(style);
-  }
   if (desktop) {
+    if (["01", "02", "03"].includes(page))
+      root.classList.add("burnout-loading");
     root.classList.add("burnout-native");
     try {
       root.classList.toggle(
@@ -65,23 +48,18 @@ export function initializeDesktop(screens) {
   let lastData;
   let refreshRender;
   let projectTemplate;
-  const fail = (error) => {
-    const node = el(
-      "div",
-      "panel",
-      "Burnout could not load local usage. " + String(error),
-    );
-    node.setAttribute("role", "alert");
-    (document.querySelector("main") || document.body).replaceChildren(node);
-    root.classList.remove("burnout-loading");
+  const fail = () =>
+    showFailure(page, () => invoke("change", { op: "open", path: null }));
+  const mutate = async (op, path) => {
+    await invoke("change", { op, path: path ?? null });
+    snapshot = null;
   };
   const action = async (op, path) => {
     try {
-      await invoke("change", { op, path: path ?? null });
-      snapshot = null;
+      await mutate(op, path);
       return true;
-    } catch (e) {
-      fail(e);
+    } catch {
+      showFailure(page);
       return false;
     }
   };
@@ -107,8 +85,15 @@ export function initializeDesktop(screens) {
           buttons.forEach((control) => {
             control.disabled = true;
           });
+          const status = modal.querySelector("#approval-result");
+          status.hidden = true;
           try {
-            if (await action(i ? "ignore" : "approve", path)) route("02");
+            await mutate(i ? "ignore" : "approve", path);
+            route(page === "25" ? "25" : "02");
+          } catch {
+            status.hidden = false;
+            status.textContent =
+              "Couldn't save your choice. Try again or decide later.";
           } finally {
             buttons.forEach((control) => {
               control.disabled = false;
@@ -123,7 +108,7 @@ export function initializeDesktop(screens) {
   window.burnout = {
     live,
     ready() {
-      root.classList.remove("burnout-loading");
+      hideLoading();
     },
     loadSwitzer() {
       // The designer's licensed webfont provider remains the source; no Switzer binary is shipped.
@@ -140,17 +125,21 @@ export function initializeDesktop(screens) {
     },
     async setup(demo) {
       if (!live) return demo;
-      const data = await get().catch((e) => {
-        fail(e);
-        throw e;
-      });
+      showLoading(page, state);
+      let data;
+      try {
+        data = await get();
+      } catch {
+        fail();
+        return new Promise(() => {});
+      }
       lastData = data;
       const projects = projectRows(data);
-      let index = projects.findIndex((p) => p.path === params.get("project"));
+      const index = projects.findIndex((p) => p.path === params.get("project"));
       if (demo.view === "Project") {
         const project = projects[index];
         if (!project) {
-          route("02");
+          showFailure("03");
           return new Promise(() => {});
         }
         for (const node of document.querySelectorAll("h1"))
@@ -159,6 +148,18 @@ export function initializeDesktop(screens) {
           .querySelector(".crumb span:last-child, .breadcrumb span:last-child")
           ?.replaceChildren(project.name);
         document.title = project.name + " · Burnout";
+        // This command checks only the selected local project, not the Codex index.
+        invoke("project_folder_available", { path: project.path })
+          .then((available) => {
+            if (available !== false) return;
+            const warning = notice(
+              "Project folder unavailable",
+              "The original folder is missing. Saved usage remains available.",
+            );
+            warning.classList.add("live-notice");
+            document.querySelector("#content")?.before(warning);
+          })
+          .catch(() => {});
       }
       if (demo.view === "Overview") {
         // The reference includes illustrative allowance and prices. Never present them as live.
@@ -193,13 +194,22 @@ export function initializeDesktop(screens) {
       if (label) label.textContent = daysAgo(6) + " – " + daysAgo(0);
       return { ...demo, projects, projectIndex: index, calendarOpen: false };
     },
+    reviewFirstPending() {
+      const path = lastData?.usage.pending[0];
+      if (path) approval(path);
+    },
     watch(apply) {
       if (!live || lastData?.paused) return;
       refreshRender = apply;
+      let lastSuccess = new Date();
+      let refreshing = false;
       const refresh = async () => {
-        if (document.hidden || !refreshRender) return;
+        if (document.hidden || !refreshRender || refreshing) return;
+        refreshing = true;
         try {
           const data = await invoke("snapshot");
+          document.querySelector(".refresh-failure")?.remove();
+          lastSuccess = new Date();
           window.burnoutStatus?.(data);
           const old = lastData;
           lastData = data;
@@ -212,8 +222,10 @@ export function initializeDesktop(screens) {
           ) {
             refreshRender(projectRows(data));
           }
-        } catch (error) {
-          console.warn("Could not refresh local snapshot", error);
+        } catch {
+          showRefreshFailure(lastSuccess, refresh);
+        } finally {
+          refreshing = false;
         }
       };
       const timer = setInterval(refresh, 20000);
@@ -388,9 +400,11 @@ export function initializeDesktop(screens) {
         try {
           await invoke("change", { op: "forget", path: null });
           snapshot = null;
+          sessionStorage.setItem("burnout.historyResult", "40");
           route("40");
-        } catch (error) {
-          fail(error);
+        } catch {
+          sessionStorage.setItem("burnout.historyResult", "41");
+          route("41");
         }
         return;
       }
@@ -439,12 +453,13 @@ export function initializeDesktop(screens) {
           return;
         }
         if (page === "39" && label === "Retry detection") {
+          snapshot = null;
           const info = await get().catch(fail);
           if (info?.sourceAvailable && (await action("start"))) route("02");
           return;
         }
         if (label === "Manage projects") {
-          route("02");
+          route("25");
           return;
         }
         if (label === "Projects") {
@@ -462,15 +477,91 @@ export function initializeDesktop(screens) {
     if (!live) return;
     if (page === "21") {
       try {
-        if ((await get()).setup) route("02");
-      } catch (e) {
-        fail(e);
+        const data = await get();
+        if (data.setup) {
+          route("02");
+          return;
+        }
+        const status = document.querySelector("#setup-source-status");
+        const description = document.querySelector("#setup-source-description");
+        if (status)
+          status.textContent = data.sourceAvailable ? "Found" : "Not found";
+        if (description)
+          description.textContent = data.sourceAvailable
+            ? "Local directory detected"
+            : "No readable session directory found.";
+      } catch {
+        fail();
+      }
+      return;
+    }
+    if (page === "25") {
+      const refresh = async () =>
+        showPermissions(await get(), {
+          mutate,
+          review: approval,
+          refresh,
+        });
+      showLoading(page, state);
+      try {
+        await refresh();
+        hideLoading();
+      } catch {
+        showFailure(page);
+      }
+      return;
+    }
+    if (page === "26") {
+      const toggle = document.querySelector("#tray-toggle");
+      const label = document.querySelector("#tray-status");
+      const quit = document.querySelector("#tray-quit");
+      const refresh = async () => {
+        const data = await get();
+        label.textContent = !data.setup
+          ? "Monitoring has not been set up."
+          : data.paused
+            ? "Monitoring paused"
+            : data.sourceAvailable
+              ? "Monitoring"
+              : "Source unavailable";
+        toggle.textContent = data.paused
+          ? "Resume monitoring"
+          : "Pause monitoring";
+        toggle.disabled = !data.setup;
+        toggle.onclick = async () => {
+          toggle.disabled = true;
+          try {
+            await mutate(data.paused ? "resume" : "pause");
+            await refresh();
+          } catch {
+            label.textContent = "Couldn't save monitoring state. Try again.";
+            toggle.disabled = false;
+          }
+        };
+      };
+      quit.onclick = () =>
+        invoke("quit_burnout").catch(() => {
+          label.textContent = "Could not quit Burnout.";
+        });
+      try {
+        await refresh();
+      } catch {
+        showFailure(page);
       }
       return;
     }
     if (["06", "22", "23", "24", "40", "41"].includes(page)) {
-      const s = await get().catch(fail);
+      showLoading("06", state);
+      const s = await get().catch(() => showFailure("06"));
       if (!s) return;
+      hideLoading();
+      if (
+        (page === "23" && !s.paused) ||
+        (page === "22" && s.sourceAvailable)
+      ) {
+        route("06");
+        return;
+      }
       if (page === "06" && s.paused) {
         route("23");
         return;
@@ -515,9 +606,17 @@ export function initializeDesktop(screens) {
               });
               snapshot = null;
               b.setAttribute("aria-checked", String(next));
-            } catch (error) {
-              b.title = "Could not save setting: " + String(error);
-              b.insertAdjacentElement("afterend", el("span", "meta", b.title));
+              b.parentElement.querySelector(".settings-save-error")?.remove();
+            } catch {
+              let message = b.parentElement.querySelector(
+                ".settings-save-error",
+              );
+              if (!message) {
+                message = el("span", "meta live-error settings-save-error");
+                message.setAttribute("role", "status");
+                b.insertAdjacentElement("afterend", message);
+              }
+              message.textContent = "Could not save this change. Try again.";
             } finally {
               b.disabled = false;
             }
