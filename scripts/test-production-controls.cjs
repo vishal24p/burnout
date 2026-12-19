@@ -90,6 +90,19 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await query.evaluate(el => el.setSelectionRange(3, 3));
     await page.clock.runFor(21000);
     assert.deepEqual(await query.evaluate(el => [document.activeElement === el, el.selectionStart, el.value]), [true, 3, "Recorded"]);
+    const current = page.url();
+    const refresh = page.getByRole("button", { name: "Refresh page", exact: true });
+    await refresh.waitFor({ timeout: 5000 });
+    const [accountBox, refreshBox] = await Promise.all([
+      page.getByRole("button", { name: "Account", exact: true }).boundingBox(),
+      refresh.boundingBox(),
+    ]);
+    assert.ok(refreshBox.x >= accountBox.x + accountBox.width && refreshBox.x - (accountBox.x + accountBox.width) < 16);
+    await page.evaluate(() => window.beforeRefresh = true);
+    await Promise.all([page.waitForEvent("framenavigated"), refresh.click()]);
+    await query.waitFor({ timeout: 5000 });
+    assert.equal(page.url(), current);
+    assert.equal(await page.evaluate(() => window.beforeRefresh), undefined, "reload created a fresh page");
     assert.deepEqual(errors, []);
     console.log("Production controls: folder cancel/retry, notifications, history Escape, disconnected tray and live search passed.");
   } finally {

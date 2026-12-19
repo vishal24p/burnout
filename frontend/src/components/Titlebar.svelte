@@ -86,6 +86,27 @@
       </svg>Settings
     </a>
   </section>
+  <button
+    type="button"
+    class="burnout-refresh-button"
+    aria-label="Refresh page"
+    title="Refresh page"
+    onclick={() => location.reload()}
+  >
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <use href="../assets/lucide.svg#rotate-cw" />
+    </svg>
+  </button>
   <div class="burnout-caption" data-tauri-drag-region></div>
   <RamPanel />
   <div class="burnout-theme">

@@ -123,7 +123,8 @@ html.burnout-native, html.burnout-native body {
 
 .burnout-native:not(.burnout-demo) #burnout-navigation a.nav[aria-label="Settings"],
 .burnout-account-button[hidden] { display: none; }
-.burnout-account-button {
+.burnout-account-button,
+.burnout-refresh-button {
   display: grid;
   place-items: center;
   flex: none;
@@ -137,6 +138,8 @@ html.burnout-native, html.burnout-native body {
   background: transparent;
   cursor: pointer;
 }
+.burnout-refresh-button { margin-inline-start: 6px; }
+.burnout-refresh-button:is(:hover, :focus-visible),
 .burnout-account-button:is(:hover, :focus-visible),
 .burnout-titlebar:has(#burnout-account:popover-open) .burnout-account-button {
   background: var(--theme-hover, var(--raised));
