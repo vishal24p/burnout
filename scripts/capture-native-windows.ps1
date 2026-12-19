@@ -216,10 +216,12 @@ try {
     Write-Host 'Verified sidebar collapse and expand in the Windows executable.'
     Invoke-Control 'Overview'
     Save-Window '03-overview.png' 'Usage over time'
-    Invoke-Control 'RAM usage'
+    # Chromium exposes this popover trigger without InvokePattern in WebView2.
+    # Click the center verified in the native Overview capture instead.
+    Click-ClientPoint 230 24.5 -FromRight
     [void](Wait-For { Find-Name 'Complete sample' } 'native Burnout and WebView2 memory counters')
-    Save-Window '11-ram-usage.png' 'Private RAM currently in memory. Refreshes only while this panel is open.'
-    Invoke-Control 'RAM usage'
+    Save-Window '11-ram-usage.png' 'Complete sample'
+    Click-ClientPoint 230 24.5 -FromRight
     [void](Wait-For { -not (Find-Name 'Complete sample') } 'closed RAM popover')
     Write-Host 'Verified Burnout and WebView2 private resident memory from the Windows process counters.'
     Click-ClientPoint 81.5 24.5
