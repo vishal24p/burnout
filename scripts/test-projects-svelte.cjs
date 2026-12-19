@@ -1,0 +1,79 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      let snapshots = 0;
+      const path = "C:/fixture/Real Project";
+      const pending = "C:/fixture/Pending Project";
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (name, args) => {
+          if (name === "profile_name") return "Fixture User";
+          if (name === "change") {
+            sessionStorage.setItem("project-change", JSON.stringify(args));
+            return null;
+          }
+          if (name !== "snapshot") return null;
+          if (new URLSearchParams(location.search).has("fail") && !sessionStorage.getItem("allow-projects"))
+            throw Error("fixture disk read failed");
+          const tokens = 1000 * ++snapshots;
+          return {
+            setup: true, paused: false, sourceAvailable: true,
+            usage: {
+              projects: { [path]: [{
+                id: "thread-one", title: "Run compilation",
+                timestamp: new Date().toISOString(), usage: [{ model: "fixture", effort: "high", tokens, estimated_credits: null }],
+              }] },
+              pending: sessionStorage.getItem("project-change") ? [] : [pending],
+            },
+          };
+        },
+      };
+    });
+    await page.clock.install();
+    const root = process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396";
+    await page.goto(root + "/desktop/ui-dist/index.html?screen=02");
+    const row = page.getByRole("link", { name: /Real Project/ });
+    await row.waitFor();
+    await row.evaluate(element => { window.savedRow = element; });
+    await page.getByRole("searchbox", { name: "Search projects" }).fill("real");
+    assert.equal(await row.evaluate(element => window.savedRow === element), true, "matching project rows survive filtering without DOM replacement");
+    await page.clock.runFor(21000);
+    await page.waitForFunction(() => document.querySelector('[data-val="tokens"]')?.textContent === "2K");
+    assert.equal(await row.evaluate(element => window.savedRow === element), true, "project rows update in place on native refresh");
+    await page.locator("#date-trigger").click();
+    const range = page.locator("#date-pop");
+    await range.waitFor({ state: "visible" });
+    await range.getByRole("button", { name: "All time" }).click();
+    await range.getByRole("button", { name: "Cancel" }).click();
+    await range.waitFor({ state: "hidden" });
+    await page.locator("#date-trigger").click();
+    assert.equal(await range.getByRole("button", { name: "Last 7 days" }).evaluate(button => button.classList.contains("chosen")), true, "cancel resets the uncommitted calendar preset");
+    await range.getByRole("button", { name: "All time" }).click();
+    await range.getByRole("button", { name: "Apply" }).click();
+    assert.equal(await page.locator("#date-label").textContent(), "All time");
+    await page.goto(root + "/desktop/ui-dist/index.html?screen=02&fail=1");
+    const failure = page.getByRole("alert").filter({ hasText: "Couldn't load projects" });
+    await failure.waitFor({ state: "visible" });
+    assert.equal(await page.locator("main").getAttribute("aria-busy"), null);
+    assert.equal(await row.count(), 0, "failed snapshots must not render fixture rows");
+    await page.evaluate(() => sessionStorage.setItem("allow-projects", "yes"));
+    await failure.getByRole("button", { name: "Retry" }).click();
+    await row.waitFor({ state: "visible" });
+    const review = page.getByRole("button", { name: "Review monitoring" });
+    await review.click();
+    const approval = page.getByRole("dialog", { name: "Pending Project" });
+    await approval.waitFor();
+    await approval.getByRole("button", { name: "Allow monitoring" }).click();
+    await review.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("project-change"))), {
+      op: "approve", path: "C:/fixture/Pending Project",
+    });
+    console.log("Projects Svelte covers stable rows, calendar drafts, native snapshot retry and approval IPC.");
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

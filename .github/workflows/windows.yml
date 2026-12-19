@@ -29,7 +29,7 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8396/desktop/ui-dist/index.html >/dev/null
-          for test in production-controls desktop-design-states desktop-setup desktop-projects settings-toggles desktop-thread-usage desktop-usage-limits desktop-ram scan-status; do
+          for test in production-controls desktop-design-states desktop-setup desktop-projects settings-toggles desktop-thread-usage desktop-usage-limits desktop-ram scan-status desktop-overview projects-svelte project-svelte-ownership settings-svelte toolbar-svelte; do
             node "scripts/test-$test.cjs"
           done
 

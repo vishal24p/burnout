@@ -28,9 +28,7 @@
   <span class="sk" style:width={width + "px"} style:height={height + "px"} aria-hidden="true"></span>
 {/snippet}
 
-{#if view !== "02"}
-  <template id="burnout-loading-view">
-    <section class="loading-skeleton">
+<section class="loading-skeleton live-loader">
       {#if project}<p class="meta">Projects / Project</p>{/if}
       <header>
         <h1>{title}</h1>
@@ -135,9 +133,7 @@
       {/if}
 
       <p class="meta" role="status">{status}</p>
-    </section>
-  </template>
-{/if}
+</section>
 
 <style>
   .loading-skeleton {

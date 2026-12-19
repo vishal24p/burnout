@@ -1,95 +1,68 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import UsageLimits from "../components/UsageLimits.svelte";
+  import OverviewCalendar from "./OverviewCalendar.svelte";
+  import OverviewTrend from "./OverviewTrend.svelte";
+  import { overviewData, rangeLabel } from "./Overview-model";
+
+  type Projects = Parameters<typeof overviewData>[0];
+  const burnout = window.burnout;
+  const demo = { projects: [], view: "Overview", projectIndex: -1, calendarOpen: false };
+  const today = burnout.boundary("2026-11-30", 0);
+  let start = $state(burnout.boundary("2026-11-24", 6));
+  let end = $state(today);
+  let formatted = $state(false);
+  const selectedLabel = $derived(burnout.live && !formatted ? start + " – " + end : rangeLabel(start, end));
+  let projects = $state.raw<Projects>([]);
+  let ready = $state(false);
+  const usage = $derived(overviewData(projects, start, end, burnout.live));
+
+  const apply = (from: string, to: string) => {
+    start = from;
+    end = to;
+    formatted = true;
+  };
+
+  onMount(() => {
+    if (!burnout.live) return;
+    let stopped = false;
+    void (async () => {
+      const snapshot = await burnout.setup(demo);
+      if (stopped) return;
+      projects = snapshot.projects;
+      ready = true;
+      await tick();
+      if (stopped) return;
+      const params = new URLSearchParams(location.search);
+      if (["approval", "approvalFailed"].includes(document.documentElement.dataset.designState ?? "") ||
+        params.has("review")) burnout.reviewFirstPending();
+      burnout.ready();
+      burnout.watch((next: Projects) => { if (!stopped) projects = next; });
+    })();
+    return () => { stopped = true; };
+  });
+
+  const limits = () => window.__TAURI_INTERNALS__.invoke("account_limits");
+</script>
+
 <main style="flex:1;min-width:0">
   <header class="page-head">
     <div><h1>Overview</h1></div>
     <div class="filters">
-      <div class="calendar-wrap">
-        <button
-          class="control calendar-btn"
-          id="date-trigger"
-          aria-expanded="false"
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-          >
-            <rect x="3" y="5" width="18" height="16" rx="3" /><path
-              d="M7 3v4m10-4v4M3 10h18"
-            />
-          </svg><span id="date-label"></span><span
-            style="transform:rotate(90deg)"
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
-            >
-              <path d="m4 2 4 4-4 4" />
-            </svg>
-          </span>
-        </button>
-        <div class="date-pop" id="date-pop" hidden>
-          <div class="date-inner">
-            <div class="presets">
-              <small style="padding:5px 10px">Date range</small><button
-                class="preset"
-                data-preset="Today"
-              >
-                Today
-              </button><button class="preset chosen" data-preset="Last 7 days">
-                Last 7 days
-              </button><button class="preset" data-preset="Last 30 days">
-                Last 30 days
-              </button><button class="preset" data-preset="Last 90 days">
-                Last 90 days
-              </button><button class="preset" data-preset="Last 12 months">
-                Last 12 months
-              </button><button class="preset" data-preset="All time">
-                All time
-              </button><button class="preset" data-preset="Custom">
-                Custom
-              </button>
-            </div>
-            <div class="cal-main">
-              <div class="month-head">
-                <button
-                  class="month-nav"
-                  id="prev-month"
-                  aria-label="Previous month"
-                >
-                  ‹
-                </button><span id="month-title"></span><button
-                  class="month-nav"
-                  id="next-month"
-                  aria-label="Next month"
-                >
-                  ›
-                </button>
-              </div>
-              <div class="day-grid" id="day-grid"></div>
-            </div>
-          </div>
-          <div class="date-footer">
-            <span class="range-text" id="draft-label"></span>
-            <div class="date-actions">
-              <button class="control" id="date-cancel">Cancel</button><button
-                class="control btn-primary"
-                id="date-apply"
-              >
-                Apply
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <OverviewCalendar {start} {end} {today} {selectedLabel} onapply={apply} />
     </div>
   </header>
-  <div id="content"></div>
+  <div id="content">
+    {#if ready}
+      <div class="metrics">
+        {#each usage.metrics as [name, value, detail]}
+          <div><span class="secondary">{name}</span><div class="metric">{value}</div><span class="meta">{detail}</span></div>
+        {/each}
+      </div>
+      <div class="columns">
+        <OverviewTrend sessions={usage.sessions} {start} {end} live={burnout.live} />
+        <div id="usage-limits" style="display:grid;min-width:0"><UsageLimits fetchLimits={limits} /></div>
+      </div>
+    {/if}
+  </div>
 </main>

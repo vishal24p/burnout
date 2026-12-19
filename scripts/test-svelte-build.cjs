@@ -21,3 +21,5 @@ assert.doesNotMatch(index, /<header|<main|Paperroom/);
 assert.ok(fs.existsSync(path.join(dir, "fonts/geist.css")));
 assert.ok(!fs.existsSync(path.join(dir, "app.js")), "do not bundle the preview controller");
 console.log("One HTML entry loads Svelte for all 41 route states.");
+
+require("./test-svelte-ownership.cjs");

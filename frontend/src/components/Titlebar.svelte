@@ -1,15 +1,67 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import AccountMenu from "./AccountMenu.svelte";
+  import NotificationMenu from "./NotificationMenu.svelte";
+  import ThemeMenu from "./ThemeMenu.svelte";
   import RamPanel from "./RamPanel.svelte";
+
+  let collapsed = $state(document.documentElement.classList.contains("burnout-collapsed"));
+  let sidebarAction = $derived(collapsed ? "Expand sidebar" : "Collapse sidebar");
+  let maximized = $state(false);
+  let maximizeAction = $derived(maximized ? "Restore" : "Maximize");
+  const currentWindow = () => window.__TAURI__?.window?.getCurrentWindow();
+
+  function toggleSidebar() {
+    collapsed = !collapsed;
+    document.documentElement.classList.toggle("burnout-collapsed", collapsed);
+    try { localStorage.setItem("burnout.sidebarCollapsed", String(collapsed)); } catch {}
+  }
+
+  async function syncMaximized() {
+    const handle = currentWindow();
+    if (handle) maximized = await handle.isMaximized();
+  }
+
+  async function windowAction(action: "minimize" | "maximize" | "close") {
+    const handle = currentWindow();
+    if (!handle) return;
+    try {
+      if (action === "maximize") {
+        await handle.toggleMaximize();
+        await syncMaximized();
+      } else await handle[action]();
+    } catch (error) {
+      console.error("Window control:", error);
+    }
+  }
+
+  onMount(() => {
+    if (!currentWindow()) return;
+    const sync = () => syncMaximized().catch(console.error);
+    void sync();
+    let resize: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(resize);
+      resize = setTimeout(sync, 120);
+    };
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("resize", schedule);
+      clearTimeout(resize);
+    };
+  });
+
 </script>
 
 <header class="burnout-titlebar" aria-label="Window controls">
   <button
     type="button"
     class="burnout-sidebar-toggle"
-    aria-label="Collapse sidebar"
+    aria-label={sidebarAction}
     aria-controls="burnout-navigation"
-    aria-expanded="true"
-    title="Collapse sidebar"
+    aria-expanded={!collapsed}
+    title={sidebarAction}
+    onclick={toggleSidebar}
   >
     <svg
       width="20"
@@ -24,68 +76,7 @@
     >
       <use href="./assets/lucide.svg#panel-left" />
     </svg>
-  </button><button
-    type="button"
-    class="burnout-account-button"
-    popovertarget="burnout-account"
-    aria-label="Account"
-    aria-describedby="burnout-account-tooltip"
-  >
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <use href="./assets/lucide.svg#circle-user-round" />
-    </svg>
-  </button><span id="burnout-account-tooltip" role="tooltip">Account</span>
-  <section id="burnout-account" popover aria-label="Account">
-    <h2>Account</h2>
-    <div class="burnout-account-identity">
-      <p class="burnout-account-name">Add your name</p>
-      <button
-        type="button"
-        class="burnout-edit-name"
-        aria-label="Edit name"
-        title="Edit name"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <use href="./assets/lucide.svg#pencil" />
-        </svg>
-      </button>
-    </div>
-    <a class="burnout-account-settings" href="?screen=06">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <use href="./assets/lucide.svg#settings" />
-      </svg>Settings
-    </a>
-  </section>
+  </button><AccountMenu />
   <button
     type="button"
     class="burnout-refresh-button"
@@ -109,246 +100,15 @@
   </button>
   <div class="burnout-caption" data-tauri-drag-region></div>
   <RamPanel />
-  <div class="burnout-theme">
-    <div class="sidebar-theme-wrap">
-      <button
-        type="button"
-        class="sidebar-theme nav"
-        id="sidebar-theme-trigger"
-        aria-haspopup="menu"
-        aria-expanded="false"
-        aria-controls="sidebar-theme-menu"
-        aria-label="Theme: Dark"
-      >
-        <span class="sidebar-theme-icon">
-          <svg
-            class="theme-dark"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#moon" />
-          </svg><svg
-            class="theme-light"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#sun" />
-          </svg><svg
-            class="theme-system"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#monitor" />
-          </svg>
-        </span><span class="sidebar-theme-label">Theme</span><span
-          class="sidebar-theme-value"
-        >
-          <span id="sidebar-theme-current">Dark</span><svg
-            class="theme-chevron"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m7 10 5 5 5-5" />
-          </svg>
-        </span>
-      </button>
-      <div
-        class="sidebar-theme-menu"
-        id="sidebar-theme-menu"
-        role="menu"
-        aria-label="Choose theme"
-        hidden
-      >
-        <button
-          type="button"
-          class="theme-option"
-          role="menuitemradio"
-          aria-checked="false"
-          data-theme-option="Light"
-        >
-          <svg
-            class="theme-option-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#sun" />
-          </svg><span>Light</span><svg
-            class="theme-check"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#check" />
-          </svg>
-        </button><button
-          type="button"
-          class="theme-option"
-          role="menuitemradio"
-          aria-checked="true"
-          data-theme-option="Dark"
-        >
-          <svg
-            class="theme-option-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#moon" />
-          </svg><span>Dark</span><svg
-            class="theme-check"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#check" />
-          </svg>
-        </button><button
-          type="button"
-          class="theme-option"
-          role="menuitemradio"
-          aria-checked="false"
-          data-theme-option="System"
-        >
-          <svg
-            class="theme-option-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#monitor" />
-          </svg><span>System</span><svg
-            class="theme-check"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <use href="./assets/lucide.svg#check" />
-          </svg>
-        </button>
-      </div>
-    </div>
-  </div>
-  <button
-    type="button"
-    class="burnout-notifications-button"
-    popovertarget="burnout-notifications"
-    aria-label="Notifications"
-    title="Notifications"
-  >
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <use href="./assets/lucide.svg#bell" />
-    </svg>
-  </button>
-  <section id="burnout-notifications" popover aria-label="Notifications">
-    <h2>Notifications</h2>
-    <div class="burnout-notifications-center">
-      <div class="burnout-notifications-symbol">
-        <svg
-          width="34"
-          height="34"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <use href="./assets/lucide.svg#bell" />
-        </svg>
-      </div>
-      <div aria-live="polite">
-        <strong class="burnout-notice-summary">
-          You&#39;re all caught up!
-        </strong>
-        <p class="burnout-notice-detail">
-          Project approvals will appear here when they need your attention.
-        </p>
-      </div>
-      <a class="burnout-notice-projects" href="?screen=02" hidden>
-        Review projects
-      </a>
-    </div>
-  </section>
+  <ThemeMenu />
+  <NotificationMenu />
   <button
     type="button"
     class="burnout-window-action"
     data-window-action="minimize"
     aria-label="Minimize"
     title="Minimize"
+    onclick={() => windowAction("minimize")}
   >
     <svg
       width="16"
@@ -367,8 +127,10 @@
     type="button"
     class="burnout-window-action"
     data-window-action="maximize"
-    aria-label="Maximize"
-    title="Maximize"
+    aria-label={maximizeAction}
+    title={maximizeAction}
+    data-maximized={maximized}
+    onclick={() => windowAction("maximize")}
   >
     <svg
       data-maximize
@@ -403,6 +165,7 @@
     data-window-action="close"
     aria-label="Close"
     title="Close"
+    onclick={() => windowAction("close")}
   >
     <svg
       width="16"

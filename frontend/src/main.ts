@@ -1,10 +1,10 @@
 import { mount } from "svelte";
 import { initializeDesktop } from "./controls/desktop.js";
 import "./controls/status.js";
-import { showFailure } from "./controls/live-states.js";
+import { configureLoading, showFailure } from "./controls/live-states.js";
 import "./controls/theme.js";
 import App from "./App.svelte";
-import actions from "./routes.json";
+import BootError from "./components/BootError.svelte";
 import designStates from "./design-states.json";
 import { screens } from "./screen-loaders";
 
@@ -14,14 +14,8 @@ if (!Object.hasOwn(designStates, route)) {
   location.replace("?screen=02");
 } else {
   void start(route).catch(() => {
-    const main = document.createElement("main");
-    const title = document.createElement("h1");
-    title.textContent = "Burnout couldn't load this screen";
-    const retry = document.createElement("button");
-    retry.textContent = "Retry";
-    retry.onclick = () => location.reload();
-    main.append(title, retry);
-    document.body.replaceChildren(main);
+    document.body.replaceChildren();
+    mount(BootError, { target: document.body });
   });
 }
 
@@ -46,7 +40,8 @@ async function start(route: Route) {
     sessionStorage.removeItem("burnout.historyResult");
   }
   const { view, state } = designStates[route];
-  initializeDesktop(actions, view, Object.keys(designStates));
+  configureLoading(view, state);
+  initializeDesktop(view, Object.keys(designStates));
   const [screen] = await Promise.all([
     screens[view as keyof typeof screens](),
     loadStyle("./screens/" + route + ".css"),
@@ -59,14 +54,12 @@ async function start(route: Route) {
       View: screen.default,
       active: screen.active,
       approval: screen.approval,
-      view,
-      state,
     },
   });
   if (!("__TAURI_INTERNALS__" in window)) {
     showFailure("21");
     return;
   }
-  screen.initialize();
+  if ("initialize" in screen) screen.initialize();
   document.dispatchEvent(new Event("burnout:ready"));
 }

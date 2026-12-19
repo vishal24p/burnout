@@ -22,18 +22,7 @@
           : "light"
         : choice.toLowerCase();
     root.dataset.themeChoice = choice.toLowerCase();
-    const s = document.getElementById("sidebar-theme-current"),
-      t = document.getElementById("sidebar-theme-trigger");
-    if (s) s.textContent = choice;
-    if (t) t.setAttribute("aria-label", "Theme: " + choice);
-    document
-      .querySelectorAll("[data-theme-option]")
-      .forEach((b) =>
-        b.setAttribute(
-          "aria-checked",
-          String(b.dataset.themeOption === choice),
-        ),
-      );
+    document.dispatchEvent(new CustomEvent("burnout:theme", { detail: choice }));
   };
   const set = (v, share = true) => {
     if (!valid(v)) return;
@@ -65,7 +54,6 @@
   media.addEventListener("change", () => {
     if (choice === "System") apply();
   });
-  document.addEventListener("burnout:ready", apply);
   window.addEventListener("pageshow", () => {
     try {
       const v = localStorage.getItem(KEY);

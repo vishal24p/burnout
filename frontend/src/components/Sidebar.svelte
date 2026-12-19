@@ -10,11 +10,9 @@
   <div class="meta" style="padding:0 12px 8px">Workspace</div>
   <nav style="display:flex;flex-direction:column;gap:4px">
     <a
-      href="#"
+      href="?screen=01"
       class:nav={true}
       class:on={active === "Overview"}
-      data-doop-on="click"
-      data-doop-action="navigate:Qy6Xj10FcF"
       aria-label="Overview"
     >
       <svg
@@ -31,11 +29,9 @@
         <use href="./assets/lucide.svg#layout-grid" />
       </svg><span>Overview</span>
     </a><a
-      href="#"
+      href="?screen=02"
       class:nav={true}
       class:on={active === "Projects"}
-      data-doop-on="click"
-      data-doop-action="navigate:9odAMehErl"
       aria-label="Projects"
     >
       <svg
@@ -56,11 +52,9 @@
   <div style="flex:1"></div>
   <div class="sidebar-utilities">
     <a
-      href="#"
+      href="?screen=06"
       class:nav={true}
       class:on={active === "Settings"}
-      data-doop-on="click"
-      data-doop-action="navigate:In-frBcgdR"
       aria-current={active === "Settings" ? "page" : undefined}
       aria-label="Settings"
     >

@@ -25,7 +25,7 @@ Open RAM usage in the title bar to see Burnout and its own WebView2 processes. T
 
 ## Frontend layout
 
-`frontend/src/components` holds the shared Svelte shell controls; `screens` holds routed views and screen behavior; `controls` adapts data and events to the existing Rust commands. Vite emits a single HTML entry; Svelte selects among 41 artboard states using the screen route. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
+`frontend/src/components` contains the Svelte shell, reusable panels, and loading states. `screens` owns routed layouts and reactive state. `controls` connects those views to Tauri commands; it does not generate per-screen HTML. Vite emits a single HTML entry; Svelte selects among 41 artboard states using the screen route. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
 
 ## Design references
 
