@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/desktop/ui-dist/screens/";
+const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/desktop/ui-dist/index.html?screen=";
 
 (async () => {
   const browser = await chromium.launch({
@@ -50,7 +50,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
         },
       };
     });
-    await page.goto(root + "03.html?project=C%3A%2FFixture%2FApproved&session=root");
+    await page.goto(root + "03&project=C%3A%2FFixture%2FApproved&session=root");
     const detail = page.getByRole("region", { name: "Usage details" });
     const metrics = page.locator(".project-metrics .metric");
     const tokens = detail.locator(".detail-facts strong").first();

@@ -28,7 +28,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <use href="../assets/lucide.svg#layout-grid" />
+        <use href="./assets/lucide.svg#layout-grid" />
       </svg><span>Overview</span>
     </a><a
       href="#"
@@ -49,7 +49,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <use href="../assets/lucide.svg#folder" />
+        <use href="./assets/lucide.svg#folder" />
       </svg><span>Projects</span>
     </a>
   </nav>
@@ -75,7 +75,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <use href="../assets/lucide.svg#settings" />
+        <use href="./assets/lucide.svg#settings" />
       </svg><span>Settings</span>
     </a>
   </div>

@@ -250,7 +250,7 @@ export default function init() {
           notice(
             "No usage in this date range",
             "Choose a wider range or start a monitored Codex session.",
-            [link("Open Projects", "02.html")],
+            [link("Open Projects", "?screen=02")],
           ),
         );
         return;
@@ -588,7 +588,7 @@ export default function init() {
       if (project) {
         const fresh = next.find((p) => p.id === project.id);
         if (!fresh) {
-          location.replace("02.html");
+          location.replace("?screen=02");
           return;
         }
         project.sessions = fresh.sessions;

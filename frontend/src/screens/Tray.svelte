@@ -3,11 +3,11 @@
   <section class="panel live-tray" aria-labelledby="tray-heading">
     <h2 id="tray-heading">Burnout</h2>
     <p id="tray-status" role="status">Loading monitoring state…</p>
-    <a class="control" href="01.html">Open Burnout</a>
+    <a class="control" href="?screen=01">Open Burnout</a>
     <button type="button" class="control" id="tray-toggle" disabled>
       Pause monitoring
     </button>
-    <a class="control" href="06.html">Settings</a>
+    <a class="control" href="?screen=06">Settings</a>
     <button type="button" class="control" id="tray-quit">Quit Burnout</button>
   </section>
 </main>

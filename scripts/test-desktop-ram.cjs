@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const root =
   (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") +
-  "/desktop/ui-dist/screens/";
+  "/desktop/ui-dist/index.html?screen=";
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
@@ -41,7 +41,7 @@ const root =
         },
       };
     });
-    await page.goto(root + "02.html");
+    await page.goto(root + "02");
     await page
       .getByRole("heading", { name: "No monitored projects yet" })
       .waitFor();

@@ -314,7 +314,7 @@ export default function init() {
       if (project) {
         const fresh = next.find((p) => p.id === project.id);
         if (!fresh) {
-          location.replace("02.html");
+          location.replace("?screen=02");
           return;
         }
         project.sessions = fresh.sessions;

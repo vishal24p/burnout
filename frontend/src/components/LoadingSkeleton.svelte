@@ -9,8 +9,8 @@
 
   const groups = [
     ["Monitoring", 4],
-    ["Data sources", 2],
-    ["Privacy and storage", 2],
+    ["Privacy and storage", 3],
+    ["Data sources", 1],
   ] as const;
 
   let compactView = $derived(compact[view as keyof typeof compact]);
@@ -114,13 +114,13 @@
           {@render shape(108, 36)}
         </section>
       {:else}
-        <div class="settings">
+        <div class="skeleton-settings">
           {#each groups as [group, count] (group)}
             <section>
               <h2>{group}</h2>
               <div class="skeleton-panel">
                 {#each { length: count } as _}
-                  <div class="setting">
+                  <div class="skeleton-setting">
                     <div>
                       {@render shape(132, 14)}
                       {@render shape(212, 12)}
@@ -160,9 +160,9 @@
   p, h1, h2 { margin: 0; }
   button:disabled { opacity: .5; cursor: default; }
   .sk { display: block; border-radius: 4px; max-width: 100%; background: var(--raised); }
-  .skeleton-metrics, .panels, .split, .settings, .limits { display: grid; gap: 20px; }
+  .skeleton-metrics, .panels, .split, .skeleton-settings, .limits { display: grid; gap: 20px; }
   .skeleton-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 0 12px; }
-  .skeleton-metrics > div, .limits > div, .setting > div { display: grid; gap: 10px; min-width: 0; }
+  .skeleton-metrics > div, .limits > div, .skeleton-setting > div { display: grid; gap: 10px; min-width: 0; }
   .skeleton-metrics span, .limits span { font-size: 14px; color: var(--secondary); }
   .panels { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
   .skeleton-panel, .split {
@@ -181,15 +181,16 @@
   .split > section:first-child { border-right: 1px solid var(--line); }
   .session, .breakdown { display: grid; gap: 8px; padding: 12px 0; }
   .breakdown { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(24px, 56px)); }
-  .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .settings h2 { margin-bottom: 12px; }
-  .setting { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 68px; }
-  .setting > .sk { flex: none; max-width: 42%; }
+  .skeleton-settings { grid-template-columns: minmax(0, 1fr); }
+  .skeleton-settings h2 { margin-bottom: 8px; font-size: 16px; }
+  .skeleton-settings .skeleton-panel { padding: 8px 20px; }
+  .skeleton-setting { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 56px; }
+  .skeleton-setting > .sk { flex: none; max-width: 42%; }
   .compact { display: grid; gap: 16px; max-width: 520px; }
   .scan { display: grid; justify-items: center; text-align: center; align-content: center; gap: 16px; min-height: 300px; }
   progress { width: min(360px, 100%); accent-color: var(--accent); }
   @media (max-width: 800px) {
     .skeleton-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .panels, .settings { grid-template-columns: minmax(0, 1fr); }
+    .panels { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const url = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396")
-  + "/desktop/ui-dist/screens/01.html";
+  + "/desktop/ui-dist/index.html?screen=01";
 
 (async () => {
   const browser = await chromium.launch({

@@ -18,23 +18,27 @@ const {chromium} = require('playwright');
           }};
         }};
       }, mode);
-      await page.goto('http://127.0.0.1:8396/desktop/ui-dist/screens/02.html');
-      await page.waitForFunction(() => !document.documentElement.classList.contains('burnout-loading'));
+      await page.goto('http://127.0.0.1:8396/desktop/ui-dist/index.html?screen=02');
+      await page.waitForFunction(() => document.documentElement.dataset.designState && !document.documentElement.classList.contains('burnout-loading'));
       if (['real','partial','unknown'].includes(mode)) {
         const row = page.getByRole('link', {name:/Real Project/});
         assert.equal(await row.count(), 1);
         assert.equal(await row.locator('[data-val="credits"]').textContent(), mode === 'real' ? '1.25' : '—');
       }
-      if (mode === 'pending') assert.equal(await page.getByRole('button', {name:'Review monitoring'}).count(), 1);
+      if (mode === 'pending') {
+        const review = page.getByRole('button', {name:'Review monitoring'});
+        await review.waitFor({timeout:5000});
+        assert.equal(await review.count(), 1);
+      }
       if (mode === 'empty') assert.equal(await page.getByText('No monitored projects yet').isVisible(), true);
       if (mode === 'real') {
-        await page.goto('http://127.0.0.1:8396/desktop/ui-dist/screens/03.html?project='+encodeURIComponent('C:/fixture/Real Project'));
-        await page.waitForFunction(() => !document.documentElement.classList.contains('burnout-loading'));
+        await page.goto('http://127.0.0.1:8396/desktop/ui-dist/index.html?screen=03&project='+encodeURIComponent('C:/fixture/Real Project'));
+        await page.waitForFunction(() => document.documentElement.dataset.designState && !document.documentElement.classList.contains('burnout-loading'));
         await page.getByText('Fix <project> & test', {exact:true}).first().click();
         assert.equal(await page.locator('#full-session-title').textContent(), 'Fix <project> & test');
         assert.equal(await page.locator('project').count(), 0);
-        await page.goto('http://127.0.0.1:8396/desktop/ui-dist/screens/01.html');
-        await page.waitForFunction(() => !document.documentElement.classList.contains('burnout-loading'));
+        await page.goto('http://127.0.0.1:8396/desktop/ui-dist/index.html?screen=01');
+        await page.waitForFunction(() => document.documentElement.dataset.designState && !document.documentElement.classList.contains('burnout-loading'));
         await page.getByRole('meter', {name:'5-hour window allowance remaining'}).waitFor();
         assert.equal(await page.getByRole('meter', {name:'Weekly window allowance remaining'}).getAttribute('aria-valuenow'), '50');
         const bar = page.locator('.chartbar').last();

@@ -14,7 +14,6 @@ export default defineConfig({
       name: "burnout-desktop-routes",
       closeBundle() {
         const out = resolve("../desktop/ui-dist");
-        const html = readFileSync(resolve(out, "index.html"), "utf8");
         mkdirSync(resolve(out, "screens"), { recursive: true });
         for (const [page, { view }] of Object.entries(designStates)) {
           const sheets = styles[view as keyof typeof styles];
@@ -23,13 +22,6 @@ export default defineConfig({
             .join("\n");
           const sheet = page + ".css";
           writeFileSync(resolve(out, "screens", sheet), css);
-          const links = `<link rel="icon" href="../assets/burnout-logo.svg"><link rel="stylesheet" href="../fonts/geist.css"><link rel="stylesheet" href="./${sheet}">`;
-          writeFileSync(
-            resolve(out, "screens", page + ".html"),
-            html
-              .replaceAll('"./assets/', '"../assets/')
-              .replace("</head>", links + "\n</head>"),
-          );
         }
         cpSync("../ui/assets", resolve(out, "assets"), { recursive: true });
         cpSync("../ui/fonts", resolve(out, "fonts"), { recursive: true });

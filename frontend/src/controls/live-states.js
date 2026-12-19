@@ -65,10 +65,10 @@ export function showFailure(page, openDiagnostics) {
   hideLoading();
   const fallback =
     page === "03"
-      ? link("Back to Projects", "02.html")
+      ? link("Back to Projects", "?screen=02")
       : page === "06"
-        ? link("Back to Overview", "01.html")
-        : link("Open Settings", "06.html");
+        ? link("Back to Overview", "?screen=01")
+        : link("Open Settings", "?screen=06");
   const actions = [button("Retry", () => location.reload()), fallback];
   if (page === "21" && openDiagnostics)
     actions.push(

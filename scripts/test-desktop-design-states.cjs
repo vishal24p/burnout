@@ -4,7 +4,7 @@ const states = require("../frontend/src/design-states.json");
 
 const root =
   (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") +
-  "/desktop/ui-dist/screens/";
+  "/desktop/ui-dist/index.html?screen=";
 const project = "C:/Actual Project";
 const pending = "C:/Pending Project";
 const id = "session-real";
@@ -129,17 +129,17 @@ const property = (key) => sessionStorage.getItem(key);
       if (route === "31") await page.clock.install();
       const query =
         view === "03"
-          ? "?project=" + encodeURIComponent(project) + "&session=" + id
+          ? "&project=" + encodeURIComponent(project) + "&session=" + id
           : "";
       if (route === "40" || route === "41") {
-        await page.goto(root + "24.html");
+        await page.goto(root + "24");
         await page.getByLabel("Type DELETE to confirm").fill("DELETE");
         await page
           .getByRole("button", { name: "Delete history", exact: true })
           .click();
-        await page.waitForURL("**/" + route + ".html");
+        await page.waitForURL("**/index.html?screen=" + route);
       } else {
-        await page.goto(root + route + ".html" + query);
+        await page.goto(root + route + query);
       }
       await page.locator(".burnout-titlebar").waitFor();
       assert.equal(
@@ -149,6 +149,9 @@ const property = (key) => sessionStorage.getItem(key);
       if (["02", "12"].includes(route)) {
         const loading = page.locator(".projects-skeleton");
         await loading.waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(await page.locator("main > #content").isVisible(), false,
+          "Projects must not render its real rows beneath the skeleton");
+
         assert.equal(await loading.locator(".state-row[aria-hidden=true]").count(), 9);
         assert.equal(await page.locator("main").getAttribute("aria-busy"), "true");
         assert.equal(await page.locator('#burnout-navigation img[alt="Burnout logo"]').count(), 0);
@@ -166,6 +169,15 @@ const property = (key) => sessionStorage.getItem(key);
       } else if (["01", "03", "06", "11", "13", "14", "21", "25", "26", "32"].includes(route)) {
         const skeleton = page.locator("main .live-loader.loading-skeleton");
         await skeleton.waitFor({ state: "visible", timeout: 5000 });
+        if (["06", "14"].includes(route)) {
+          assert.equal(await page.locator("main > .settings-layout").isVisible(), false,
+            "Settings must not render its real cards beneath the skeleton");
+          assert.deepEqual(await skeleton.getByRole("heading", { level: 2 }).allTextContents(),
+            ["Monitoring", "Privacy and storage", "Data sources"]);
+          assert.deepEqual(await skeleton.locator(".skeleton-settings > section").evaluateAll(groups =>
+            groups.map(group => group.querySelectorAll(".skeleton-setting").length)), [4, 3, 1]);
+        }
+
         assert.equal(await page.locator("main").getAttribute("aria-busy"), "true");
         const box = await skeleton.boundingBox();
         const main = await page.locator("main").boundingBox();
@@ -235,7 +247,7 @@ const property = (key) => sessionStorage.getItem(key);
           await page
             .getByRole("button", { name: "Allow monitoring", exact: true })
             .click();
-          await page.waitForURL("**/02.html");
+          await page.waitForURL("**/index.html?screen=02");
           assert.equal(await page.evaluate(property, "last-op"), "approve");
         }
       }
@@ -248,7 +260,7 @@ const property = (key) => sessionStorage.getItem(key);
         await page
           .getByRole("button", { name: "Delete history", exact: true })
           .click();
-        await page.waitForURL("**/41.html");
+        await page.waitForURL("**/index.html?screen=41");
       }
       if (route === "25") {
         await page.getByRole("button", { name: "Stop monitoring" }).click();

@@ -472,7 +472,7 @@ fn main() {
                             } else {
                                 "26"
                             };
-                            let _ = w.eval(format!("location.assign('/screens/{page}.html')"));
+                            let _ = w.eval(format!("location.assign('/index.html?screen={page}')"));
                             let _ = w.show();
                             let _ = w.set_focus();
                         }

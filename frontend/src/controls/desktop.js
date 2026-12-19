@@ -34,7 +34,7 @@ export function initializeDesktop(screens, page, livePages) {
   }
   const route = (number, project) => {
     if (live && !livePages.includes(number)) return;
-    const url = new URL(number + ".html", location.href);
+    const url = new URL("?screen=" + number, location.href);
     if (!desktop && params.has("demo")) url.searchParams.set("demo", "");
     if (project) url.searchParams.set("project", project);
     location.assign(url.href);
@@ -180,7 +180,7 @@ export function initializeDesktop(screens, page, livePages) {
             const warning = notice(
               "Project folder unavailable",
               "The original folder is missing. Saved usage remains available.",
-              [link("Back to Projects", "02.html")],
+              [link("Back to Projects", "?screen=02")],
             );
             warning.classList.add("live-notice");
             document.querySelector("#content")?.before(warning);
@@ -269,7 +269,7 @@ export function initializeDesktop(screens, page, livePages) {
         const row = projectTemplate.cloneNode(true);
         row.removeAttribute("data-doop-on");
         row.removeAttribute("data-doop-action");
-        row.href = "03.html?project=" + encodeURIComponent(p.path);
+        row.href = "?screen=03&project=" + encodeURIComponent(p.path);
         row.title = p.path;
         row.querySelector(".primary").textContent = p.name;
         row.querySelector(".meta").textContent = p.path;

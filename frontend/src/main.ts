@@ -8,28 +8,50 @@ import actions from "./routes.json";
 import designStates from "./design-states.json";
 import { screens } from "./screen-loaders";
 
-const route = location.pathname.match(/\/(\d\d)\.html$/)?.[1] as
-  keyof typeof designStates | undefined;
-if (!route) {
-  location.replace("screens/21.html" + location.search);
-} else if (!designStates[route]) {
-  location.replace("02.html");
+type Route = keyof typeof designStates;
+const route = (new URLSearchParams(location.search).get("screen") ?? "21") as Route;
+if (!Object.hasOwn(designStates, route)) {
+  location.replace("?screen=02");
 } else {
-  void start(route);
+  void start(route).catch(() => {
+    const main = document.createElement("main");
+    const title = document.createElement("h1");
+    title.textContent = "Burnout couldn't load this screen";
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    retry.onclick = () => location.reload();
+    main.append(title, retry);
+    document.body.replaceChildren(main);
+  });
 }
 
-async function start(route: keyof typeof designStates) {
+function loadStyle(href: string) {
+  return new Promise<void>((resolve, reject) => {
+    const sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = href;
+    sheet.onload = () => resolve();
+    sheet.onerror = () => reject(new Error("Missing Burnout stylesheet: " + href));
+    document.head.append(sheet);
+  });
+}
+
+async function start(route: Route) {
   if (route === "40" || route === "41") {
     // A direct URL must not report a history operation that never happened.
     if (sessionStorage.getItem("burnout.historyResult") !== route) {
-      location.replace("06.html");
+      location.replace("?screen=06");
       return;
     }
     sessionStorage.removeItem("burnout.historyResult");
   }
   const { view, state } = designStates[route];
   initializeDesktop(actions, view, Object.keys(designStates));
-  const screen = await screens[view as keyof typeof screens]();
+  const [screen] = await Promise.all([
+    screens[view as keyof typeof screens](),
+    loadStyle("./screens/" + route + ".css"),
+    loadStyle("./fonts/geist.css"),
+  ]);
   document.documentElement.dataset.designState = state;
   mount(App, {
     target: document.body,

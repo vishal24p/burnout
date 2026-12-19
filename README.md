@@ -25,11 +25,11 @@ Open RAM usage in the title bar to see Burnout and its own WebView2 processes. T
 
 ## Frontend layout
 
-`frontend/src/components` holds the shared Svelte shell controls; `screens` holds routed views and screen behavior; `controls` adapts data and events to the existing Rust commands. Vite emits one app entry and 41 artboard routes. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
+`frontend/src/components` holds the shared Svelte shell controls; `screens` holds routed views and screen behavior; `controls` adapts data and events to the existing Rust commands. Vite emits a single HTML entry; Svelte selects among 41 artboard states using the screen route. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
 
 ## Design references
 
-The original artboards are available on the linked Doop canvas. `design/` exports and `.codegraph/` are optional local files; neither is tracked or needed to build the app. The production frontend is compiled from `frontend/src`; its HTML entry files only load the Svelte bundle. All Geist and Geist Mono WOFF2 subsets are included under the SIL Open Font License. Install [Switzer from Fontshare](https://www.fontshare.com/fonts/switzer) if you want the original offline heading face; the app falls back to bundled Geist.
+The original artboards are available on the linked Doop canvas. `design/` exports and `.codegraph/` are optional local files; neither is tracked or needed to build the app. The production frontend is compiled from `frontend/src`; its single HTML entry only boots the Svelte bundle. All Geist and Geist Mono WOFF2 subsets are included under the SIL Open Font License. Install [Switzer from Fontshare](https://www.fontshare.com/fonts/switzer) if you want the original offline heading face; the app falls back to bundled Geist.
 
 ## Verify
 

@@ -1,7 +1,7 @@
 <main style="flex:1;min-width:0">
   <header class="page-head">
     <div><h1>Projects</h1></div>
-    <a class="control" href="02.html">Back to Projects</a>
+    <a class="control" href="?screen=02">Back to Projects</a>
   </header>
   <section class="panel live-permissions" aria-labelledby="permissions-heading">
     <h2 id="permissions-heading">Monitoring permissions</h2>

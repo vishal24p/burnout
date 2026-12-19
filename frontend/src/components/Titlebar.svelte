@@ -22,7 +22,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#panel-left" />
+      <use href="./assets/lucide.svg#panel-left" />
     </svg>
   </button><button
     type="button"
@@ -42,7 +42,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#circle-user-round" />
+      <use href="./assets/lucide.svg#circle-user-round" />
     </svg>
   </button><span id="burnout-account-tooltip" role="tooltip">Account</span>
   <section id="burnout-account" popover aria-label="Account">
@@ -66,11 +66,11 @@
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <use href="../assets/lucide.svg#pencil" />
+          <use href="./assets/lucide.svg#pencil" />
         </svg>
       </button>
     </div>
-    <a class="burnout-account-settings" href="06.html">
+    <a class="burnout-account-settings" href="?screen=06">
       <svg
         width="16"
         height="16"
@@ -82,7 +82,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <use href="../assets/lucide.svg#settings" />
+        <use href="./assets/lucide.svg#settings" />
       </svg>Settings
     </a>
   </section>
@@ -104,7 +104,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#rotate-cw" />
+      <use href="./assets/lucide.svg#rotate-cw" />
     </svg>
   </button>
   <div class="burnout-caption" data-tauri-drag-region></div>
@@ -133,7 +133,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#moon" />
+            <use href="./assets/lucide.svg#moon" />
           </svg><svg
             class="theme-light"
             width="20"
@@ -146,7 +146,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#sun" />
+            <use href="./assets/lucide.svg#sun" />
           </svg><svg
             class="theme-system"
             width="20"
@@ -159,7 +159,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#monitor" />
+            <use href="./assets/lucide.svg#monitor" />
           </svg>
         </span><span class="sidebar-theme-label">Theme</span><span
           class="sidebar-theme-value"
@@ -204,7 +204,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#sun" />
+            <use href="./assets/lucide.svg#sun" />
           </svg><span>Light</span><svg
             class="theme-check"
             width="16"
@@ -217,7 +217,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#check" />
+            <use href="./assets/lucide.svg#check" />
           </svg>
         </button><button
           type="button"
@@ -238,7 +238,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#moon" />
+            <use href="./assets/lucide.svg#moon" />
           </svg><span>Dark</span><svg
             class="theme-check"
             width="16"
@@ -251,7 +251,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#check" />
+            <use href="./assets/lucide.svg#check" />
           </svg>
         </button><button
           type="button"
@@ -272,7 +272,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#monitor" />
+            <use href="./assets/lucide.svg#monitor" />
           </svg><span>System</span><svg
             class="theme-check"
             width="16"
@@ -285,7 +285,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <use href="../assets/lucide.svg#check" />
+            <use href="./assets/lucide.svg#check" />
           </svg>
         </button>
       </div>
@@ -309,7 +309,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#bell" />
+      <use href="./assets/lucide.svg#bell" />
     </svg>
   </button>
   <section id="burnout-notifications" popover aria-label="Notifications">
@@ -327,7 +327,7 @@
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <use href="../assets/lucide.svg#bell" />
+          <use href="./assets/lucide.svg#bell" />
         </svg>
       </div>
       <div aria-live="polite">
@@ -338,7 +338,7 @@
           Project approvals will appear here when they need your attention.
         </p>
       </div>
-      <a class="burnout-notice-projects" href="02.html" hidden>
+      <a class="burnout-notice-projects" href="?screen=02" hidden>
         Review projects
       </a>
     </div>
@@ -361,7 +361,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#minus" />
+      <use href="./assets/lucide.svg#minus" />
     </svg>
   </button><button
     type="button"
@@ -382,7 +382,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#square" />
+      <use href="./assets/lucide.svg#square" />
     </svg><svg
       data-restore
       width="14"
@@ -395,7 +395,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#copy" />
+      <use href="./assets/lucide.svg#copy" />
     </svg>
   </button><button
     type="button"
@@ -415,7 +415,7 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <use href="../assets/lucide.svg#x" />
+      <use href="./assets/lucide.svg#x" />
     </svg>
   </button>
 </header>

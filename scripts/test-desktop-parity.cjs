@@ -93,11 +93,9 @@ mkdirSync(output, { recursive: true });
           );
           await page.goto(
             path +
-              "/screens/" +
-              route +
-              ".html" +
+              (label === "before" ? "/screens/" + route + ".html" : "/index.html?screen=" + route) +
               (route === "03"
-                ? "?project=" + encodeURIComponent("C:/Example/Project")
+                ? (label === "before" ? "?" : "&") + "project=" + encodeURIComponent("C:/Example/Project")
                 : ""),
           );
           await page.locator(".burnout-titlebar").waitFor();

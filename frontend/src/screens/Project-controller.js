@@ -344,7 +344,7 @@ export default function init() {
             "No usage was recorded for these dates.",
             [
               button("Change date range", () => $("#date-trigger").click()),
-              link("Back to Projects", "02.html"),
+              link("Back to Projects", "?screen=02"),
             ],
           ),
         );
@@ -1227,7 +1227,7 @@ export default function init() {
       if (project) {
         const fresh = next.find((p) => p.id === project.id);
         if (!fresh) {
-          location.replace("02.html");
+          location.replace("?screen=02");
           return;
         }
         project.sessions = fresh.sessions;

@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/desktop/ui-dist/screens/";
+const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/desktop/ui-dist/index.html?screen=";
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ["--no-sandbox"] });
@@ -43,7 +43,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
         },
       };
     });
-    const navigate = (route) => page.goto(root + route + ".html");
+    const navigate = (route) => page.goto(root + route);
     await navigate("06");
     const choose = page.getByRole("button", { name: "Choose folder", exact: true });
     await choose.waitFor({ timeout: 5000 });
@@ -64,7 +64,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await navigate("24");
     await page.getByRole("dialog").waitFor({ timeout: 5000 });
     await page.keyboard.press("Escape");
-    await page.waitForURL("**/06.html", { timeout: 5000 });
+    await page.waitForURL("**/index.html?screen=06", { timeout: 5000 });
     assert.ok(!(await page.evaluate(() => window.calls)).includes("forget"));
 
     await page.evaluate(() => {
@@ -80,7 +80,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       sessionStorage.setItem("paused", "no");
     });
     await page.clock.install();
-    await page.goto(root + "03.html?project=C%3A%2FFixture%2FApproved");
+    await page.goto(root + "03&project=C%3A%2FFixture%2FApproved");
     const missing = page.getByRole("heading", { name: "Project folder unavailable" });
     await missing.waitFor({ timeout: 5000 });
     const card = page.locator("section").filter({ has: missing });

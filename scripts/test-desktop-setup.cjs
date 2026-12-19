@@ -42,15 +42,15 @@ const cases = [
           },
         };
       }, fixture);
-      await page.goto(base + "/desktop/ui-dist/screens/" + fixture.route + ".html");
+      await page.goto(base + "/desktop/ui-dist/index.html?screen=" + fixture.route);
       await page.getByLabel("Your name", { exact: true }).fill("Fixture User");
       await page.getByRole("button", { name: fixture.name, exact: true }).click();
-      await page.waitForURL("**/" + (fixture.next || "02") + ".html", { timeout: 3500 });
+      await page.waitForURL("**/index.html?screen=" + (fixture.next || "02"), { timeout: 3500 });
       assert.equal(await page.evaluate(() => sessionStorage.getItem("name")), "Fixture User");
       assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("operations") || "[]")), fixture.ops);
       if (fixture.ops.includes("start")) await page.getByRole("button", { name: "Review monitoring" }).waitFor({ timeout: 3500 });
       assert.deepEqual(errors, []);
-      console.log(fixture.name + " reached " + (fixture.next || "02") + ".html");
+      console.log(fixture.name + " → screen " + (fixture.next || "02"));
       await page.close();
     }
   } finally {
