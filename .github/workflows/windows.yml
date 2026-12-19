@@ -2,15 +2,18 @@ name: Verify and build Windows
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  windows:
+  build:
+    name: Build and test Windows
     runs-on: windows-latest
+    outputs:
+      exe-sha256: ${{ steps.exe-hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -25,12 +28,37 @@ jobs:
       - run: npm --prefix frontend run build
       - run: node scripts/test-svelte-build.cjs
       - run: cargo test --locked
-      - run: cargo test --locked --manifest-path desktop/Cargo.toml
-      - run: cargo build --manifest-path desktop/Cargo.toml --release
+      - run: cargo test --release --locked --manifest-path desktop/Cargo.toml
+      - run: cargo build --release --locked --manifest-path desktop/Cargo.toml
+      - name: Record executable checksum
+        id: exe-hash
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash 'desktop/target/release/burnout-desktop.exe' -Algorithm SHA256).Hash
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: Burnout-Windows
           path: desktop/target/release/burnout-desktop.exe
+          if-no-files-found: error
+
+  smoke:
+    name: Run native Windows smoke test
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Burnout-Windows
+          path: desktop/target/release
+      - name: Verify executable checksum
+        shell: pwsh
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.exe-sha256 }}
+        run: |
+          $actual = (Get-FileHash 'desktop/target/release/burnout-desktop.exe' -Algorithm SHA256).Hash
+          if ($actual -ne $env:EXPECTED_SHA256) { throw 'Downloaded EXE does not match the build output.' }
       - name: Capture native Burnout desktop
         shell: powershell
         run: .\scripts\capture-native-windows.ps1
