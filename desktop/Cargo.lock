@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "burnout-desktop"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "burnout",
  "serde",
@@ -327,6 +327,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

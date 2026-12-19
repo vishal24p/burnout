@@ -12,6 +12,8 @@ use tauri::{
 
 mod limits;
 mod notifications;
+mod ram;
+mod ram_sample;
 mod startup_bounds;
 use tauri_plugin_dialog::DialogExt;
 
@@ -506,7 +508,8 @@ fn main() {
             profile_name,
             account_limits,
             project_folder_available,
-            quit_burnout
+            quit_burnout,
+            ram::ram_usage
         ])
         .run(tauri::generate_context!())
         .expect("Burnout could not start");

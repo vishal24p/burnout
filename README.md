@@ -17,6 +17,10 @@ Enter your display name on first launch. It is stored locally and can be edited 
 
 Recorded token history, estimated credits, and current account limits are distinct. Estimates require supported model rates and complete telemetry. If a signed-in Codex CLI reports account limits, Burnout displays those separately. The Windows startup, tray, and notification switches control the installed app.
 
+## RAM usage
+
+Open RAM usage in the title bar to see Burnout and its own WebView2 processes. The values are private resident memory, not system-wide RAM or committed memory. A partial reading is shown as a lower bound. Sampling runs only while the panel is open and visible and never scans Codex session files.
+
 ## Frontend layout
 
 `frontend/src/components` holds the shared Svelte shell controls; `screens` holds routed views and screen behavior; `controls` adapts data and events to the existing Rust commands. Vite emits one app entry and 41 artboard routes. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.

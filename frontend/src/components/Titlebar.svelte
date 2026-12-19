@@ -1,3 +1,7 @@
+<script lang="ts">
+  import RamPanel from "./RamPanel.svelte";
+</script>
+
 <header class="burnout-titlebar" aria-label="Window controls">
   <button
     type="button"
@@ -83,6 +87,7 @@
     </a>
   </section>
   <div class="burnout-caption" data-tauri-drag-region></div>
+  <RamPanel />
   <div class="burnout-theme">
     <div class="sidebar-theme-wrap">
       <button
