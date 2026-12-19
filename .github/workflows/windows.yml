@@ -6,6 +6,33 @@ concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  browser:
+    name: Test desktop controls in Chromium
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+      - name: Exercise desktop controls and all design routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NODE_PATH="$PWD/frontend/node_modules"
+          CHROMIUM="$(command -v google-chrome)"
+          export CHROMIUM
+          python3 -m http.server 8396 --bind 127.0.0.1 > /tmp/burnout-fixture.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8396/desktop/ui-dist/index.html >/dev/null
+          for test in production-controls desktop-design-states desktop-setup desktop-projects settings-toggles desktop-thread-usage desktop-usage-limits desktop-ram scan-status; do
+            node "scripts/test-$test.cjs"
+          done
+
   build:
     name: Build and test Windows
     runs-on: windows-latest

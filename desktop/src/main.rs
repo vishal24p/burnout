@@ -47,7 +47,9 @@ fn root(prefs: &Preferences, state: &AppState) -> PathBuf {
 }
 
 fn source_available(source: &Path) -> bool {
-    source.join("sessions").is_dir() || source.join("archived_sessions").is_dir()
+    ["sessions", "archived_sessions"]
+        .iter()
+        .any(|name| source.join(name).read_dir().is_ok())
 }
 
 #[tauri::command]
@@ -152,7 +154,7 @@ fn quit_burnout(app: AppHandle) {
 }
 
 #[tauri::command]
-async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), String> {
+async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: State<AppState> = app.state();
         let selected = if op == "choose" {
@@ -162,7 +164,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 .set_title("Select the Codex home folder")
                 .blocking_pick_folder()
             else {
-                return Ok(());
+                return Ok(false);
             };
             Some(folder.into_path().map_err(|e| e.to_string())?)
         } else {
@@ -206,6 +208,9 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                 prefs.paused = true;
             }
             "resume" => {
+                if !source_available(&root(&prefs, &state)) {
+                    return Err("Reconnect the selected Codex source before resuming monitoring.".into());
+                }
                 prefs.paused = false;
                 prefs.paused_usage = None;
             }
@@ -292,7 +297,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
                     .arg(folder)
                     .spawn()
                     .map_err(|e| e.to_string())?;
-                return Ok(());
+                return Ok(true);
             }
             _ => return Err("Unsupported action".into()),
         }
@@ -306,7 +311,7 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
             *index = Index::default();
         }
         *saved = prefs;
-        Ok(())
+        Ok(true)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -499,6 +504,8 @@ fn main() {
                 if keep && window.app_handle().tray_by_id("main").is_some() {
                     api.prevent_close();
                     let _ = window.hide();
+                } else {
+                    window.app_handle().exit(0);
                 }
             }
         })

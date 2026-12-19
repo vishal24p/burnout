@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "burnout-desktop"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "burnout",
  "serde",

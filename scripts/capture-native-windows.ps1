@@ -314,9 +314,8 @@ try {
     for($i=0;$i -lt 48 -and [BurnoutDesktop]::IsWindow($handle);$i++) { Start-Sleep -Milliseconds 250 }
     if([BurnoutDesktop]::IsWindow($handle)){ throw 'The in-app close button did not close the window.' }
     Write-Host 'Verified Windows close from the in-app button.'
-    $app.Refresh()
-    if (-not $app.HasExited) { Stop-Process -Id $app.Id }
-    if (-not $app.WaitForExit(15000)) { throw 'The previous Burnout process did not exit.' }
+    if (-not $app.WaitForExit(15000)) { throw 'Burnout did not exit when Keep running in the tray was off.' }
+    Write-Host 'Verified the Burnout process exited without being killed by the test.'
     # A fresh WebView profile proves the name is restored from the native preferences.
     $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $fixture 'webview-restart'
     $app = Start-Process (Resolve-Path $Exe).Path -PassThru

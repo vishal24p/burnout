@@ -11,9 +11,22 @@ export function wireNotifications(invoke) {
     details.textContent = "";
     projects.hidden = true;
     try {
-      const { usage } = await invoke("snapshot");
+      const data = await invoke("snapshot");
       if (run !== request) return;
-      const count = usage.pending.length;
+      if (data.setup === false || data.sourceAvailable === false || data.paused === true || data.usage.errors > 0) {
+        summary.textContent = data.setup === false
+          ? "Finish setup to see notifications"
+          : data.sourceAvailable === false
+            ? "Codex source unavailable"
+            : data.paused === true
+              ? "Monitoring is paused"
+              : "Couldn't check all projects";
+        details.textContent = data.paused
+          ? "Resume monitoring in Settings to check for new approvals."
+          : "Open Settings to check your monitoring source.";
+        return;
+      }
+      const count = data.usage.pending.length;
       summary.textContent =
         count === 0
           ? "You're all caught up!"

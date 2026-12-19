@@ -666,3 +666,35 @@ fn upgraded_nonfork_keeps_legacy_tokens_if_response_records_only_cover_the_tail(
         [("older", 100), ("newer", 20)]
     );
 }
+
+#[test]
+fn transient_source_disconnect_keeps_last_read_usage_until_reconnected() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("source-disconnect");
+    let source = home.join("sessions");
+    let moved = home.join("offline");
+    fs::create_dir_all(&source).unwrap();
+    let file = source.join("one.jsonl");
+    fs::write(&file, concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"one\",\"cwd\":\"/p\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":150}}}}\n",
+    )).unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    let mut index = Index::default();
+    assert_eq!(
+        index.scan(&home, &prefs).unwrap().projects["/p"][0].total(),
+        150
+    );
+    fs::rename(&source, &moved).unwrap();
+    let offline = index.scan(&home, &prefs).unwrap();
+    assert!(offline.errors > 0);
+    assert_eq!(offline.projects["/p"][0].total(), 150);
+    fs::rename(&moved, &source).unwrap();
+    fs::remove_file(&file).unwrap();
+    let online = index.scan(&home, &prefs).unwrap();
+    assert_eq!(online.errors, 0);
+    assert!(online.projects.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}

@@ -1,5 +1,6 @@
 import {
   button,
+  link,
   hideLoading,
   notice,
   showFailure,
@@ -41,6 +42,10 @@ export function initializeDesktop(screens, page, livePages) {
   let snapshot;
   const get = () =>
     (snapshot ||= invoke("snapshot").then((data) => {
+      if (data.setup === false && !["21", "39"].includes(page)) {
+        route("21");
+        return new Promise(() => {});
+      }
       window.burnoutStatus?.(data);
       return data;
     }));
@@ -50,16 +55,37 @@ export function initializeDesktop(screens, page, livePages) {
   const fail = () =>
     showFailure(page, () => invoke("change", { op: "open", path: null }));
   const mutate = async (op, path) => {
-    await invoke("change", { op, path: path ?? null });
+    const result = await invoke("change", { op, path: path ?? null });
+    if (result === false) return false;
     snapshot = null;
+    return true;
   };
-  const action = async (op, path) => {
+  const reportAction = (control, text) => {
+    const area = control.closest(".source-setting, .op-center, .live-tray, .setting, .page-head");
+    if (!area) return;
+    area.querySelector(".action-error")?.remove();
+    if (!text) return;
+    const message = el("p", "meta live-error action-error", text);
+    message.setAttribute("role", "alert");
+    area.append(message);
+  };
+  const action = async (control, op) => {
+    if (control.disabled) return false;
+    control.disabled = true;
+    reportAction(control);
     try {
-      await mutate(op, path);
-      return true;
-    } catch {
-      showFailure(page);
+      return await mutate(op);
+    } catch (error) {
+      const readable = [
+        "Select the Codex home folder that contains sessions or archived_sessions.",
+        "Reconnect the selected Codex source before resuming monitoring.",
+        "Could not save a complete snapshot before pausing.",
+      ];
+      const message = String(error).replace(/^Error: /, "");
+      reportAction(control, readable.includes(message) ? message : "Couldn't complete this action. Try again.");
       return false;
+    } finally {
+      control.disabled = false;
     }
   };
   let approvalHandlers;
@@ -154,6 +180,7 @@ export function initializeDesktop(screens, page, livePages) {
             const warning = notice(
               "Project folder unavailable",
               "The original folder is missing. Saved usage remains available.",
+              [link("Back to Projects", "02.html")],
             );
             warning.classList.add("live-notice");
             document.querySelector("#content")?.before(warning);
@@ -370,6 +397,7 @@ export function initializeDesktop(screens, page, livePages) {
         const button = event.target.closest("#delete-action");
         if (button.disabled) return;
         button.disabled = true;
+        button.closest("dialog")?.setAttribute("aria-busy", "true");
         try {
           await invoke("change", { op: "forget", path: null });
           snapshot = null;
@@ -401,12 +429,13 @@ export function initializeDesktop(screens, page, livePages) {
         }
         if (page === "21" && label === "Start monitoring") {
           const info = await get().catch(fail);
-          if (info?.sourceAvailable && (await action("start"))) route("02");
-          else if (info) route("39");
+          if (info?.sourceAvailable) {
+            if (await action(target, "start")) route("02");
+          } else if (info) route("39");
           return;
         }
         if (label === "Pause monitoring" || label === "Resume monitoring") {
-          if (await action(label === "Pause monitoring" ? "pause" : "resume"))
+          if (await action(target, label === "Pause monitoring" ? "pause" : "resume"))
             route(label === "Pause monitoring" ? "23" : "06");
           return;
         }
@@ -415,20 +444,22 @@ export function initializeDesktop(screens, page, livePages) {
           return;
         }
         if (page === "39" && label === "Choose folder") {
-          if (await action("choose")) {
+          if (await action(target, "choose")) {
             const info = await get().catch(fail);
-            if (info?.sourceAvailable && (await action("start"))) route("02");
+            if (info?.sourceAvailable && (await action(target, "start"))) route("02");
           }
           return;
         }
         if (page === "39" && label === "Continue without monitoring") {
-          if (await action("skip")) route("02");
+          if (await action(target, "skip")) route("02");
           return;
         }
         if (page === "39" && label === "Retry detection") {
           snapshot = null;
           const info = await get().catch(fail);
-          if (info?.sourceAvailable && (await action("start"))) route("02");
+          if (info?.sourceAvailable && (await action(target, "start"))) route("02");
+          else if (info && !info.sourceAvailable)
+            reportAction(target, "No Codex session folder found. Choose the Codex home folder to continue.");
           return;
         }
         if (label === "Manage projects") {
@@ -495,23 +526,22 @@ export function initializeDesktop(screens, page, livePages) {
         const data = await get();
         label.textContent = !data.setup
           ? "Monitoring has not been set up."
-          : data.paused
-            ? "Monitoring paused"
-            : data.sourceAvailable
-              ? "Monitoring"
-              : "Source unavailable";
-        toggle.textContent = data.paused
-          ? "Resume monitoring"
-          : "Pause monitoring";
-        toggle.disabled = !data.setup;
+          : !data.sourceAvailable
+            ? data.paused
+              ? "Monitoring is paused. Reconnect your Codex source to resume."
+              : "Codex source unavailable. Reconnect it in Settings."
+            : data.paused
+              ? "Monitoring paused"
+              : "Monitoring is active.";
+        toggle.textContent = data.paused ? "Resume monitoring" : "Pause monitoring";
+        toggle.disabled = !data.setup || !data.sourceAvailable;
         toggle.onclick = async () => {
-          toggle.disabled = true;
-          try {
-            await mutate(data.paused ? "resume" : "pause");
-            await refresh();
-          } catch {
-            label.textContent = "Couldn't save monitoring state. Try again.";
-            toggle.disabled = false;
+          if (await action(toggle, data.paused ? "resume" : "pause")) {
+            try {
+              await refresh();
+            } catch {
+              reportAction(toggle, "Monitoring changed, but status could not refresh. Reopen this page.");
+            }
           }
         };
       };
@@ -530,6 +560,10 @@ export function initializeDesktop(screens, page, livePages) {
       return;
     }
     if (["06", "22", "23", "24", "40", "41"].includes(page)) {
+      document.querySelector("dialog.op-modal")?.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        if (event.currentTarget.getAttribute("aria-busy") !== "true") route("06");
+      });
       showLoading();
       const s = await get().catch(() => showFailure("06"));
       if (!s) return;
@@ -611,7 +645,7 @@ export function initializeDesktop(screens, page, livePages) {
         const controls = el("div", "burnout-source-controls");
         const choose = el("button", "control", "Choose folder");
         choose.addEventListener("click", async () => {
-          if (await action("choose")) location.reload();
+          if (await action(choose, "choose")) location.reload();
         });
         if (!s.sourceAvailable)
           controls.append(
@@ -636,7 +670,7 @@ export function initializeDesktop(screens, page, livePages) {
           "click",
           (event) => {
             event.stopImmediatePropagation();
-            action("open");
+            void action(open, "open");
           },
           true,
         );

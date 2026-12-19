@@ -380,6 +380,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
 
 #[derive(Default)]
 pub struct Index {
+    source: Option<PathBuf>,
     files: HashMap<PathBuf, ([u8; 32], Option<Session>)>,
 }
 
@@ -589,15 +590,23 @@ impl Index {
                 reparsed: 0,
             });
         }
+        if self.source.as_deref() != Some(codex_home) {
+            self.files.clear();
+            self.source = Some(codex_home.to_owned());
+        }
         let mut current = HashSet::new();
         let (mut errors, mut reparsed) = (0, 0);
         if !prefs.paused {
+            let mut source_readable = false;
             for name in ["sessions", "archived_sessions"] {
                 let root = codex_home.join(name);
                 let mut dirs = vec![(root, 0)];
                 while let Some((dir, depth)) = dirs.pop() {
                     let entries = match dir.read_dir() {
-                        Ok(entries) => entries,
+                        Ok(entries) => {
+                            source_readable |= depth == 0;
+                            entries
+                        }
                         Err(e) if e.kind() == io::ErrorKind::NotFound && depth == 0 => continue,
                         Err(_) => {
                             errors += 1;
@@ -649,14 +658,12 @@ impl Index {
                                             }
                                             Err(_) => {
                                                 errors += 1;
-                                                self.files.remove(&path);
                                             }
                                         }
                                     }
                                 }
                                 Err(_) => {
                                     errors += 1;
-                                    self.files.remove(&path);
                                 }
                             }
                             current.insert(path);
@@ -664,7 +671,13 @@ impl Index {
                     }
                 }
             }
-            self.files.retain(|p, _| current.contains(p));
+            if !source_readable && errors == 0 {
+                errors = 1;
+            }
+            // A partial or disconnected scan is not proof that cached files vanished.
+            if errors == 0 {
+                self.files.retain(|p, _| current.contains(p));
+            }
         }
         let mut conflicting_sessions = 0;
         let mut by_id = BTreeMap::<&str, Option<(&Path, &Session)>>::new();

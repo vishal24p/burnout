@@ -115,8 +115,8 @@
         </div>
         <div class="setting">
           <div>
-            <span style="font-weight:500">Local database</span>
-            <p>SQLite · Stored on this device</p>
+            <span style="font-weight:500">Local storage</span>
+            <p>Stored on this device</p>
           </div>
           <button class="control" id="open-local-folder">Open folder</button>
         </div>

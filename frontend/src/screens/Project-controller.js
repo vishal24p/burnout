@@ -1172,8 +1172,18 @@ export default function init() {
         project.sessions = fresh.sessions;
         pick = project.sessions.find((s) => s.id === selected) || null;
       }
+      const active = document.activeElement;
+      const searching = active?.id === "session-query";
+      const selection = searching ? [active.selectionStart, active.selectionEnd] : null;
+      const scroll = $(".session-list-body")?.scrollTop;
       projects.splice(0, projects.length, ...next);
       render();
+      if (scroll != null && $(".session-list-body")) $(".session-list-body").scrollTop = scroll;
+      const query = $("#session-query");
+      if (selection && query) {
+        query.focus({ preventScroll: true });
+        query.setSelectionRange(...selection);
+      }
     });
     if (!burnout.live && demo.calendarOpen && $("#date-trigger"))
       $("#date-trigger").click();
