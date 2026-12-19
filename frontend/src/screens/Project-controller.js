@@ -1,3 +1,4 @@
+import { usageScope } from "../controls/usage-data.js";
 import { button, link, notice } from "../controls/live-states.js";
 
 export default function init() {
@@ -347,7 +348,10 @@ export default function init() {
         );
         return;
       }
-      const rows = allrows(pick ? [pick] : ss),
+      const scoped = usageScope(pick, project.sessions, ss);
+      const linked = pick ? scoped.length - 1 : 0;
+      const partial = scoped.some((s) => s.state === "Partial telemetry");
+      const rows = allrows(scoped),
         [t, c] = sum(rows),
         [pt, pc] = sum(allrows(ss)),
         idx = pick ? ss.indexOf(pick) : -1;
@@ -504,6 +508,11 @@ export default function init() {
             new Set(rows.map((r) => r[1])).size +
             "</strong></div></div>"
           : "") +
+        (linked
+          ? '<p class="meta">Includes ' + linked + (linked === 1 ? " linked thread" : " linked threads") +
+            ' in the selected period · same project.</p>'
+          : "") +
+        (pick && partial ? '<p class="meta">Incomplete usage. Totals include only recorded usage that can be attributed.</p>' : "") +
         '<div id="usage-body"></div></section></div>';
       if (window.sessionTitleObserver) window.sessionTitleObserver.disconnect();
       if (window.sessionTitleCleanup) window.sessionTitleCleanup();
@@ -1048,7 +1057,7 @@ export default function init() {
       if (view !== "Project" || !project || !$("#usage-body")) return;
       const ss = visible(project),
         all = allrows(ss),
-        rr = allrows(pick ? [pick] : ss),
+        rr = allrows(usageScope(pick, project.sessions, ss)),
         [pt, pc] = sum(all),
         [t, c] = sum(rr),
         projectActive = recent(all),

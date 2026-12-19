@@ -52,7 +52,7 @@ pub struct Session {
     pub timestamp: String,
     pub role: Option<String>,
     pub title: Option<String>,
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     parent_id: Option<String>,
     #[serde(skip)]
     agent_nickname: Option<String>,
@@ -94,13 +94,81 @@ fn estimate_credits(
     Some(((i.checked_sub(c)? as f64) * ir + (c as f64) * cr + (o as f64) * or) / 1_000_000.0)
 }
 
+type TokenParts = (u64, u64, u64);
+
+fn token_parts(value: &Value) -> Option<TokenParts> {
+    Some((
+        value["input_tokens"].as_u64()?,
+        value["cached_input_tokens"].as_u64()?,
+        value["output_tokens"].as_u64()?,
+    ))
+}
+
+fn add_usage(
+    target: &mut Vec<Usage>,
+    model: &str,
+    effort: &str,
+    tokens: u64,
+    parts: Option<TokenParts>,
+) {
+    if tokens == 0 {
+        return;
+    }
+    let index = target
+        .iter()
+        .position(|u| u.model == model && u.effort == effort);
+    let u = if let Some(index) = index {
+        &mut target[index]
+    } else {
+        target.push(Usage {
+            model: model.to_owned(),
+            effort: effort.to_owned(),
+            tokens: 0,
+            input_tokens: Some(0),
+            cached_input_tokens: Some(0),
+            output_tokens: Some(0),
+            estimated_credits: None,
+        });
+        target.last_mut().expect("inserted usage")
+    };
+    u.tokens = u.tokens.saturating_add(tokens);
+    if let (Some((i, c, o)), Some(old_i), Some(old_c), Some(old_o)) = (
+        parts,
+        u.input_tokens,
+        u.cached_input_tokens,
+        u.output_tokens,
+    ) {
+        u.input_tokens = old_i.checked_add(i);
+        u.cached_input_tokens = old_c.checked_add(c);
+        u.output_tokens = old_o.checked_add(o);
+    } else {
+        u.input_tokens = None;
+        u.cached_input_tokens = None;
+        u.output_tokens = None;
+    }
+    u.estimated_credits = estimate_credits(
+        model,
+        u.input_tokens,
+        u.cached_input_tokens,
+        u.output_tokens,
+    );
+}
+
 pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     let mut s = Session::default();
     let mut line = Vec::with_capacity(4096);
     let (mut model, mut effort) = ("Unknown model".to_owned(), "Unknown effort".to_owned());
     let mut total = 0u64;
     let mut categories: Option<(u64, u64, u64)> = Some((0, 0, 0));
+    let mut legacy_partial = false;
     let mut categories_complete = true;
+    let mut turn_id: Option<String> = None;
+    let mut linked_fork = false;
+    let mut records = Vec::new();
+    let mut responses = HashSet::new();
+    let mut exact_total = 0u64;
+    let mut expected_recorded_total = 0u64;
+    let mut recorded_partial = false;
     loop {
         line.clear();
         if (&mut input)
@@ -122,7 +190,10 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
             continue;
         };
         let kind = v.kind.as_deref();
-        if !matches!(kind, Some("session_meta" | "turn_context" | "event_msg")) {
+        if !matches!(
+            kind,
+            Some("session_meta" | "turn_context" | "event_msg" | "token_usage_record")
+        ) {
             continue;
         }
         let Some(raw) = v.payload else {
@@ -160,6 +231,10 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     })
                     .filter(|v| !v.is_empty())
                     .map(str::to_owned);
+                linked_fork = s.parent_id.is_some()
+                    && p["forked_from_id"]
+                        .as_str()
+                        .is_some_and(|id| !id.is_empty());
                 s.agent_nickname = p["agent_nickname"]
                     .as_str()
                     .filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control))
@@ -199,7 +274,16 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     }
                 }
             }
+            Some("session_meta")
+                if s.parent_id
+                    .as_deref()
+                    .is_some_and(|id| p["id"].as_str() == Some(id)) =>
+            {
+                // Copied parent metadata proves the child rollout contains inherited history.
+                linked_fork = true;
+            }
             Some("turn_context") => {
+                turn_id = p["turn_id"].as_str().map(str::to_owned);
                 model = p["model"]
                     .as_str()
                     .filter(|value| !value.trim().is_empty())
@@ -207,18 +291,42 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .to_owned();
                 effort = p["effort"].as_str().unwrap_or("Unknown effort").to_owned();
             }
+            Some("token_usage_record") if p["thread_id"].as_str() == Some(s.id.as_str()) => {
+                let Some((id, tokens)) = p["response_id"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .zip(p["usage"]["total_tokens"].as_u64())
+                else {
+                    recorded_partial = true;
+                    continue;
+                };
+                expected_recorded_total = expected_recorded_total.max(
+                    p["thread_token_usage"]["total_tokens"]
+                        .as_u64()
+                        .unwrap_or(0),
+                );
+                if !responses.insert(id.to_owned()) {
+                    continue;
+                }
+                let same_turn =
+                    p["turn_id"].as_str().is_none() || p["turn_id"].as_str() == turn_id.as_deref();
+                let sampled_model = p["model"]
+                    .as_str()
+                    .filter(|v| !v.trim().is_empty())
+                    .unwrap_or(if same_turn { &model } else { "Unknown model" });
+                let sampled_effort = if same_turn { &effort } else { "Unknown effort" };
+                let parts = token_parts(&p["usage"])
+                    .filter(|&(i, c, o)| c <= i && i.checked_add(o) == Some(tokens));
+                recorded_partial |= parts.is_none();
+                exact_total = exact_total.saturating_add(tokens);
+                add_usage(&mut records, sampled_model, sampled_effort, tokens, parts);
+            }
             Some("event_msg") if p["type"] == "token_count" => {
                 if let Some(next) = p
                     .pointer("/info/total_token_usage/total_tokens")
                     .and_then(Value::as_u64)
                 {
-                    let counts = p.pointer("/info/total_token_usage").and_then(|v| {
-                        Some((
-                            v["input_tokens"].as_u64()?,
-                            v["cached_input_tokens"].as_u64()?,
-                            v["output_tokens"].as_u64()?,
-                        ))
-                    });
+                    let counts = p.pointer("/info/total_token_usage").and_then(token_parts);
                     let delta_counts = match (categories, counts) {
                         (Some((a, b, c)), Some((x, y, z)))
                             if categories_complete
@@ -236,66 +344,33 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     };
                     if delta_counts.is_none() {
                         categories_complete = false;
-                        s.partial = true;
+                        legacy_partial = true;
                     }
                     categories = counts.filter(|(x, y, _)| y <= x);
                     let delta = next.saturating_sub(total);
-                    if next < total {
-                        s.partial = true;
-                    }
+                    legacy_partial |= next < total;
                     total = total.max(next);
-                    if delta != 0 {
-                        if let Some(u) = s
-                            .usage
-                            .iter_mut()
-                            .find(|u| u.model == model && u.effort == effort)
-                        {
-                            u.tokens = u.tokens.saturating_add(delta);
-                            if let (Some((i, c, o)), Some(old_i), Some(old_c), Some(old_o)) = (
-                                delta_counts,
-                                u.input_tokens,
-                                u.cached_input_tokens,
-                                u.output_tokens,
-                            ) {
-                                u.input_tokens = old_i.checked_add(i);
-                                u.cached_input_tokens = old_c.checked_add(c);
-                                u.output_tokens = old_o.checked_add(o);
-                            } else {
-                                u.input_tokens = None;
-                                u.cached_input_tokens = None;
-                                u.output_tokens = None;
-                            }
-                            u.estimated_credits = estimate_credits(
-                                &u.model,
-                                u.input_tokens,
-                                u.cached_input_tokens,
-                                u.output_tokens,
-                            );
-                        } else {
-                            s.usage.push(Usage {
-                                model: model.clone(),
-                                effort: effort.clone(),
-                                tokens: delta,
-                                input_tokens: delta_counts.map(|v| v.0),
-                                cached_input_tokens: delta_counts.map(|v| v.1),
-                                output_tokens: delta_counts.map(|v| v.2),
-                                estimated_credits: estimate_credits(
-                                    &model,
-                                    delta_counts.map(|v| v.0),
-                                    delta_counts.map(|v| v.1),
-                                    delta_counts.map(|v| v.2),
-                                ),
-                            });
-                        }
-                    }
+                    add_usage(&mut s.usage, &model, &effort, delta, delta_counts);
                 } else if !p["info"].is_null() {
-                    s.partial = true;
+                    legacy_partial = true;
                 }
             }
             _ => {}
         }
     }
-    if s.partial || !categories_complete {
+    if linked_fork || (!responses.is_empty() && exact_total >= total) {
+        // Legacy cumulative events in copied forks can contain the parent's usage.
+        // Only response records explicitly owned by the child are safe to count there.
+        s.usage = records;
+        s.partial |= recorded_partial
+            || expected_recorded_total > exact_total
+            || (linked_fork && responses.is_empty() && (legacy_partial || total > 0));
+    } else {
+        // Upgraded legacy sessions can have records for only the tail. Keep their
+        // existing cumulative totals rather than dropping earlier usage.
+        s.partial |= legacy_partial || recorded_partial;
+    }
+    if s.partial {
         for usage in &mut s.usage {
             usage.estimated_credits = None;
         }

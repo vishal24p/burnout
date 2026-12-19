@@ -29,6 +29,7 @@ export const projectRows = (data) =>
     id: path,
     sessions: sessions.map((s) => ({
       id: s.id,
+      parentId: s.parent_id,
       n:
         typeof s.title === "string" && s.title.trim()
           ? s.title
@@ -46,3 +47,29 @@ export const projectRows = (data) =>
       ]),
     })),
   }));
+
+
+// Follow only recorded parent IDs within this project. Apply the date
+// filter after traversal so an older intermediate thread does not hide a child.
+export function usageScope(selected, projectSessions, visibleSessions) {
+  if (!selected) return visibleSessions;
+  const children = new Map();
+  for (const session of projectSessions) {
+    if (!session.parentId) continue;
+    if (!children.has(session.parentId)) children.set(session.parentId, []);
+    children.get(session.parentId).push(session);
+  }
+  const seen = new Set([selected.id]);
+  const descendants = [selected];
+  for (const session of descendants) {
+    for (const child of children.get(session.id) ?? []) {
+      if (child.id === selected.id) return [selected];
+      if (!seen.has(child.id)) {
+        descendants.push(child);
+        seen.add(child.id);
+      }
+    }
+  }
+  const visible = new Set(visibleSessions);
+  return descendants.filter(session => visible.has(session));
+}

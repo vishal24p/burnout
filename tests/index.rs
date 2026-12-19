@@ -596,3 +596,73 @@ fn only_a_recorded_abort_marks_the_latest_turn_interrupted() {
     assert!(parse_case(&format!("{meta}{abort}")));
     assert!(!parse_case(&format!("{meta}{abort}{resumed}")));
 }
+
+#[test]
+fn spawned_fork_counts_own_response_records_and_exposes_parent_link() {
+    let own = r#"{"type":"token_usage_record","payload":{"thread_id":"child","response_id":"own-1","model":"gpt-5.4","usage":{"total_tokens":20,"input_tokens":15,"cached_input_tokens":5,"output_tokens":5},"thread_token_usage":{"total_tokens":20}}}"#;
+    let next = r#"{"type":"token_usage_record","payload":{"thread_id":"child","response_id":"own-2","model":"gpt-5.4-mini","usage":{"total_tokens":30,"input_tokens":24,"cached_input_tokens":6,"output_tokens":6},"thread_token_usage":{"total_tokens":50}}}"#;
+    let data = [
+        r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","forked_from_id":"parent","source":{"subagent":{"thread_spawn":{"parent_thread_id":"parent","agent_role":"worker"}}}}}"#,
+        r#"{"type":"turn_context","payload":{"model":"parent-model","effort":"high"}}"#,
+        r#"{"type":"token_usage_record","payload":{"thread_id":"parent","response_id":"copied-1","model":"parent-model","usage":{"total_tokens":100}}}"#,
+        r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":150}}}}"#,
+        own, own, next,
+    ].join("\n");
+    let s = parse(Cursor::new(data)).unwrap().unwrap();
+    assert_eq!(s.total(), 50);
+    assert_eq!(
+        s.usage
+            .iter()
+            .map(|u| (&*u.model, u.tokens))
+            .collect::<Vec<_>>(),
+        [("gpt-5.4", 20), ("gpt-5.4-mini", 30)]
+    );
+    assert!(!s.partial);
+    assert_eq!(serde_json::to_value(&s).unwrap()["parent_id"], "parent");
+}
+
+#[test]
+fn unattributed_copied_subagent_total_is_not_counted_twice() {
+    let data = [
+        r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","forked_from_id":"parent","parent_thread_id":"parent"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":150}}}}"#,
+    ].join("\n");
+    let s = parse(Cursor::new(data)).unwrap().unwrap();
+    assert_eq!(s.total(), 0);
+    assert!(s.partial);
+}
+
+#[test]
+fn modern_session_uses_recorded_model_when_cumulative_count_matches() {
+    let data = [
+        r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p"}}"#,
+        r#"{"type":"turn_context","payload":{"model":"default-model","effort":"high"}}"#,
+        r#"{"type":"token_usage_record","payload":{"thread_id":"root","response_id":"r1","model":"actual-model","usage":{"total_tokens":12,"input_tokens":9,"cached_input_tokens":1,"output_tokens":3},"thread_token_usage":{"total_tokens":12}}}"#,
+        r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":12}}}}"#,
+    ].join("\n");
+    let s = parse(Cursor::new(data)).unwrap().unwrap();
+    assert_eq!(s.total(), 12);
+    assert_eq!(s.usage[0].model, "actual-model");
+    assert_eq!(s.usage[0].effort, "high");
+}
+
+#[test]
+fn upgraded_nonfork_keeps_legacy_tokens_if_response_records_only_cover_the_tail() {
+    let data = [
+        r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p"}}"#,
+        r#"{"type":"turn_context","payload":{"model":"older"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100,"input_tokens":100,"cached_input_tokens":0,"output_tokens":0}}}}"#,
+        r#"{"type":"turn_context","payload":{"model":"newer"}}"#,
+        r#"{"type":"token_usage_record","payload":{"thread_id":"root","response_id":"new","model":"newer","usage":{"total_tokens":20,"input_tokens":15,"cached_input_tokens":5,"output_tokens":5},"thread_token_usage":{"total_tokens":120}}}"#,
+        r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":120,"input_tokens":115,"cached_input_tokens":5,"output_tokens":5}}}}"#,
+    ].join("\n");
+    let s = parse(Cursor::new(data)).unwrap().unwrap();
+    assert_eq!(s.total(), 120);
+    assert_eq!(
+        s.usage
+            .iter()
+            .map(|u| (&*u.model, u.tokens))
+            .collect::<Vec<_>>(),
+        [("older", 100), ("newer", 20)]
+    );
+}

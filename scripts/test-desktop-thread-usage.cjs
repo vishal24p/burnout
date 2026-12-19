@@ -1,0 +1,75 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/desktop/ui-dist/screens/";
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    args: ["--no-sandbox"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      const project = "C:/Fixture/Approved";
+      const make = (id, title, parent_id, role, model, tokens, estimated_credits, days = 0, partial = false) => ({
+        id, title, parent_id, role, partial,
+        timestamp: new Date(Date.now() - days * 86400000).toISOString(),
+        usage: [{ model, effort: "high", tokens, estimated_credits }],
+      });
+      window.__TAURI_INTERNALS__ = {
+        async invoke(command) {
+          if (command === "project_folder_available") return true;
+          if (command !== "snapshot") return null;
+          return {
+            setup: true, sourceAvailable: true,
+            usage: {
+              projects: {
+                [project]: [
+                  make("root", "Main session", null, "orchestrator", "main-model", 1000, 1),
+                  make("child", "Builder session", "root", "worker", "builder-model", 2000, 2),
+                  make("deep", "Reviewer session", "child", "reviewer", "review-model", 3000, 3),
+                  make("partial", "Partial session", "root", null, "unknown-model", 500, null, 0, true),
+                  make("old", "Past session", "root", "worker", "old-model", 4000, 4, 30),
+                  make("unrelated", "Unrelated session", "missing", "worker", "unrelated-model", 5000, 5),
+                  make("a", "Cycle A", "b", null, "cycle-a-model", 700, 0.7),
+                  make("b", "Cycle B", "a", null, "cycle-b-model", 800, 0.8),
+                ],
+                "C:/Fixture/Separate": [
+                  make("other", "Separate project", "root", "worker", "cross-project-model", 9000, 9),
+                ],
+              },
+              pending: ["C:/Fixture/Private"],
+            },
+          };
+        },
+      };
+    });
+    await page.goto(root + "03.html?project=C%3A%2FFixture%2FApproved&session=root");
+    const detail = page.getByRole("region", { name: "Usage details" });
+    const metrics = page.locator(".project-metrics .metric");
+    const tokens = detail.locator(".detail-facts strong").first();
+    await tokens.waitFor({ timeout: 5000 });
+    assert.equal(await tokens.textContent(), "6.5K");
+    assert.equal(await detail.locator(".detail-cost strong").textContent(), "—");
+    await detail.getByText(/Includes 3 linked threads/).waitFor({ timeout: 5000 });
+    await detail.getByText(/Incomplete usage/).waitFor({ timeout: 5000 });
+    await detail.getByRole("button", { name: "By model" }).click();
+    for (const model of ["main-model", "builder-model", "review-model", "unknown-model"])
+      await detail.getByText(model, { exact: true }).waitFor({ timeout: 5000 });
+    for (const model of ["old-model", "cross-project-model", "unrelated-model"])
+      assert.equal(await detail.getByText(model, { exact: true }).count(), 0);
+    assert.equal(await metrics.first().textContent(), "13K", "project totals count each thread once");
+    await page.getByRole("button", { name: /Builder session/ }).click();
+    assert.equal(await tokens.textContent(), "5K", "selected subagent includes its own child");
+    await page.getByRole("button", { name: /Cycle A/ }).click();
+    assert.equal(await tokens.textContent(), "0.7K", "cyclic linkage does not imply ancestry");
+    await page.getByRole("button", { name: /All sessions/ }).first().click();
+    assert.equal(await detail.locator(".total-row").innerText().then(t => t.includes("13K")), true);
+    console.log("Session and project totals: linked models, nested subagents, date/project isolation, partial rows and cycles passed.");
+  } finally {
+    await browser.close();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
