@@ -9,6 +9,7 @@ export type Session = {
   rows: UsageRow[];
   state: string;
   parentId?: string | null;
+  rootId?: string | null;
   role?: string | null;
   interrupted?: boolean;
 };

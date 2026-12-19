@@ -26,7 +26,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
               projects: {
                 [project]: [
                   {
-                    ...make("root", "Main session", null, "orchestrator", "main-model", 1000, 1),
+                    ...make("root", "Main session", null, null, "main-model", 1000, 1),
                     usage: [
                       { model: "main-model", effort: "high", tokens: 400, estimated_credits: 0.4 },
                       { model: "main-model-later", effort: "high", tokens: 600, estimated_credits: 0.6 },
@@ -34,6 +34,8 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
                   },
                   make("child", "Builder session", "root", "worker", "builder-model", 2000, 2),
                   make("deep", "Reviewer session", "child", "reviewer", "review-model", 3000, 3),
+                  make("deep", "Reviewer session", "child", "reviewer", "review-model", 3000, 3),
+                  { ...make("fallback", "Root-linked session", "missing-middle", "reviewer", "via-session-id", 0, 0), root_id: "root" },
                   make("partial", "Partial session", "root", null, "unknown-model", 500, null, 0, true),
                   make("old", "Past session", "root", "worker", "old-model", 4000, 4, 30),
                   make("unrelated", "Unrelated session", "missing", "worker", "unrelated-model", 5000, 5),
@@ -60,34 +62,41 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       has: page.getByRole("button", { name: /Main session/ }),
     });
     await family.waitFor({ timeout: 5000 });
-    const details = family.locator("details");
-    await details.locator("summary").getByText("3 linked subagents", { exact: true }).waitFor({ timeout: 5000 });
-    assert.equal(await sessions.getByRole("button", { name: /Builder session/ }).isVisible(), false);
-    assert.equal(await sessions.locator(".session-family").count(), 4, "only represented session roots get a top-level entry");
-    const mainModels = detail.getByRole("region", { name: "Recorded main-thread models" });
-    await mainModels.getByText("Main session · orchestrator", { exact: true }).waitFor({ timeout: 5000 });
-    for (const model of ["main-model", "main-model-later"])
-      await mainModels.getByText(model, { exact: true }).waitFor({ timeout: 5000 });
-    assert.equal(await mainModels.getByText("builder-model", { exact: true }).count(), 0);
-    await details.locator("summary").click();
-    assert.equal(await tokens.textContent(), "6.5K");
+    assert.equal(await metrics.nth(2).textContent(), "4", "headline and navigation count the same session families");
+    assert.equal(await sessions.locator(".session-family").count(), 4);
+    assert.equal(await sessions.getByRole("button", { name: /Builder session|Reviewer session/ }).count(), 0,
+      "linked subagents are not separately selectable");
+    assert.equal(await tokens.textContent(), "6.5K", "one family includes each recorded thread once");
     assert.equal(await detail.locator(".detail-cost strong").textContent(), "—");
-    await detail.getByText(/Includes 3 linked threads/).waitFor({ timeout: 5000 });
     await detail.getByText(/Incomplete usage/).waitFor({ timeout: 5000 });
+    const orchestrator = detail.locator(".role-usage").filter({
+      has: page.getByText("Orchestrator", { exact: true }),
+    });
+    await orchestrator.waitFor({ timeout: 5000 });
+    if (!await orchestrator.evaluate(node => node.open)) await orchestrator.locator("summary").click();
+    const rootModels = await orchestrator.locator(".fold-content").innerText();
+    assert.match(rootModels, /main-model·/);
+    assert.match(rootModels, /main-model-later·/);
+    assert.doesNotMatch(rootModels, /builder-model/);
+    const children = detail.locator(".session-subagents");
+    await children.locator("summary").click();
+    for (const title of ["Builder session", "Reviewer session", "Partial session", "Root-linked session"])
+      assert.equal(await children.getByText(title, { exact: true }).count(), 1);
     await detail.getByRole("button", { name: "By model" }).click();
     for (const model of ["main-model", "builder-model", "review-model", "unknown-model"])
       await detail.locator(".usage-groups").getByText(model, { exact: true }).waitFor({ timeout: 5000 });
     for (const model of ["old-model", "cross-project-model", "unrelated-model"])
       assert.equal(await detail.getByText(model, { exact: true }).count(), 0);
     assert.equal(await metrics.first().textContent(), "13K", "project totals count each thread once");
-    await page.getByRole("button", { name: /Builder session/ }).click();
-    assert.equal(await tokens.textContent(), "5K", "selected subagent includes its own child");
-    await mainModels.getByText("main-model-later", { exact: true }).waitFor({ timeout: 5000 });
     const search = sessions.getByRole("searchbox", { name: "Search sessions" });
     await search.fill("reviewer");
     assert.equal(await sessions.getByRole("button", { name: /Main session/ }).isVisible(), true);
-    assert.equal(await sessions.getByRole("button", { name: /Reviewer session/ }).isVisible(), true);
+    assert.equal(await sessions.getByRole("button", { name: /Reviewer session/ }).count(), 0);
     await search.clear();
+    await detail.getByRole("button", { name: "Next session" }).click();
+    await detail.getByRole("heading", { name: "Unrelated session" }).waitFor();
+    await page.goto(root + "03&project=C%3A%2FFixture%2FApproved&session=child");
+    await detail.getByRole("heading", { name: "Main session" }).waitFor();
     await page.getByRole("button", { name: /Cycle A/ }).click();
     assert.equal(await tokens.textContent(), "0.7K", "cyclic linkage does not imply ancestry");
     await detail.getByText("Parent thread not available in this project and period.", { exact: true }).waitFor({ timeout: 5000 });

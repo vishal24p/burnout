@@ -7,7 +7,11 @@
   const subLabel = $derived(group === "Role" ? "model" : "role");
   const key = $derived(group === "Role" ? 0 : 1);
   const sub = $derived(key === 0 ? 1 : 0);
-  const groups = $derived([...new Set(rows.map(r => r[key]))]);
+  const groups = $derived.by(() => {
+    const names = [...new Set(rows.map(row => row[key]))];
+    if (group !== "Role" || !names.includes("Orchestrator")) return names;
+    return ["Orchestrator", ...names.filter(name => name !== "Orchestrator")];
+  });
   const [totalTokens, totalCredits] = $derived(totals(rows));
   const openByGroup = new Map<string, boolean>();
   const openNested = new Map<string, boolean>();

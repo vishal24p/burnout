@@ -698,3 +698,68 @@ fn transient_source_disconnect_keeps_last_read_usage_until_reconnected() {
     assert!(online.projects.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn rollout_lineage_uses_own_session_ids_and_rejects_conflicts() {
+    let read = |lines: &[&str]| {
+        serde_json::to_value(parse(Cursor::new(lines.join("\n"))).unwrap().unwrap()).unwrap()
+    };
+    let child = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p"}}"#;
+    let owned = r#"{"type":"token_usage_record","payload":{"thread_id":"child","session_id":"root","response_id":"r1","model":"m","usage":{"total_tokens":20,"input_tokens":15,"cached_input_tokens":5,"output_tokens":5}}}"#;
+    let foreign = r#"{"type":"token_usage_record","payload":{"thread_id":"copied","session_id":"wrong","response_id":"r2","usage":{"total_tokens":90}}}"#;
+    let says_other =
+        r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","session_id":"other"}}"#;
+    let contradictory_parent = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","session_id":"root","parent_thread_id":"one","source":{"subagent":{"thread_spawn":{"parent_thread_id":"two"}}}}}"#;
+    let legacy_role = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","session_id":"root","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root","agent_type":"explorer"}}}}}"#;
+    assert_eq!(read(&[child, foreign, owned, owned])["root_id"], "root");
+    assert_eq!(read(&[child, foreign])["root_id"], serde_json::Value::Null);
+    let conflict = read(&[child, owned, says_other]);
+    assert_eq!(conflict["lineage_conflict"], true);
+    assert_eq!(conflict["root_id"], serde_json::Value::Null);
+    assert_eq!(conflict["usage"][0]["tokens"], 20);
+    assert_eq!(read(&[contradictory_parent])["lineage_conflict"], true);
+    assert_eq!(read(&[legacy_role])["role"], "explorer");
+}
+
+#[test]
+fn duplicate_copies_do_not_choose_between_conflicting_session_roots() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("burnout-lineage-conflict-{}", std::process::id()));
+    let folder = dir.join("sessions");
+    fs::create_dir_all(&folder).unwrap();
+    let write = |file: &str, root: Option<&str>, tokens: u64| {
+        let mut meta = serde_json::json!({"id":"one-thread","cwd":"/p"});
+        if let Some(root) = root {
+            meta["session_id"] = root.into();
+        }
+        let counter = serde_json::json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":tokens}}}});
+        fs::write(
+            folder.join(file),
+            format!(
+                "{}\n{counter}\n",
+                serde_json::json!({"type":"session_meta","payload":meta})
+            ),
+        )
+        .unwrap();
+    };
+    write("rollout-min.jsonl", Some("one-root"), 10);
+    write("rollout-max.jsonl", None, 100);
+    let prefs = Preferences {
+        auto_track_projects: true,
+        ..Preferences::default()
+    };
+    let snapshot = Index::default().scan(&dir, &prefs).unwrap();
+    assert_eq!(
+        serde_json::to_value(&snapshot.projects["/p"][0]).unwrap()["root_id"],
+        "one-root"
+    );
+    write("rollout-mid.jsonl", Some("two-root"), 50);
+    let snapshot = Index::default().scan(&dir, &prefs).unwrap();
+    assert_eq!(snapshot.projects["/p"].len(), 1);
+    assert_eq!(snapshot.projects["/p"][0].total(), 100);
+    let session = serde_json::to_value(&snapshot.projects["/p"][0]).unwrap();
+    assert_eq!(session["lineage_conflict"], true);
+    assert!(session["root_id"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}

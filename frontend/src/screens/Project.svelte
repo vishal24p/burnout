@@ -1,13 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
-  import { sessionGroups, usageScope } from "../controls/usage-data.js";
+  import { sessionGroups, sessionGroupRows } from "../controls/usage-data.js";
   import LoadingSkeleton from "../components/LoadingSkeleton.svelte";
   import LiveNotice from "../components/LiveNotice.svelte";
   import ProjectCalendar from "./ProjectCalendar.svelte";
   import ProjectSessionTitle from "./ProjectSessionTitle.svelte";
   import ProjectUsageBreakdown from "./ProjectUsageBreakdown.svelte";
-  import { formatCredits as credits, formatTokens as tokens, sessionDate, totals, usageRows,
+  import { formatCredits as credits, formatTokens as tokens, sessionDate, totals,
     type Project, type Session, type UsageRow } from "./project-format";
 
   type RefreshIssue = { lastSuccess: Date; retry: () => Promise<void> };
@@ -30,32 +29,31 @@
   let start = $state(burnout.boundary("2026-11-24", 6));
   let end = $state(burnout.boundary("2026-11-30", 0));
   let selected = $state<string | null>(null);
+  let subagentsOpen = $state(false);
   let unavailable = $state(false);
   let loading = $state(true);
   let error = $state(false);
   let refreshFailure = $state.raw<RefreshIssue | null>(null);
   let query = $state("");
-  const expanded = new SvelteMap<string, boolean>();
   let calendar = $state<{ show: () => void }>();
 
   const visible = $derived(project?.sessions.filter(s => sessionDate(s) >= start && sessionDate(s) <= end) ?? []);
-  const families = $derived(sessionGroups(project?.sessions ?? [], visible) as { root: Session; children: Session[] }[]);
-  const pick = $derived(visible.find(s => s.id === selected) ?? null);
-  const positions = $derived(new Map(visible.map((session, index) => [session.id, index])));
+  type Family = { root: Session; children: Session[]; members: Session[]; orchestrator: boolean; parentUnverified: boolean };
+  const families = $derived(sessionGroups(project?.sessions ?? [], visible) as Family[]);
+  const selectedFamily = $derived(families.find(family =>
+    family.root.id === selected || family.children.some(child => child.id === selected)));
+  const pick = $derived(selectedFamily?.root ?? null);
+  const positions = $derived(new Map(families.map(({ root }, index) => [root.id, index])));
   const idx = $derived(pick ? positions.get(pick.id) ?? -1 : -1);
-  const selectedFamily = $derived(families.find(({ root, children }) => root === pick || children.includes(pick as Session)));
-  const mainThread = $derived(selectedFamily?.root);
-  const modelLabel = $derived(selectedFamily?.children.length ? "Recorded main-thread models" : "Recorded thread models");
-  const recordedModels = $derived.by(() => {
-    const result = new Map<string, number>();
-    if (mainThread && !mainThread.parentId)
-      for (const row of mainThread.rows) result.set(row[1], (result.get(row[1]) ?? 0) + row[3]);
-    return result;
-  });
-  const scoped = $derived(usageScope(pick, project?.sessions ?? [], visible) as Session[]);
-  const linked = $derived(pick ? scoped.length - 1 : 0);
-  const rows = $derived(usageRows(scoped));
-  const projectRows = $derived(usageRows(visible));
+  const scoped = $derived(selectedFamily?.members ?? families.flatMap(family => family.members));
+  const projectRows = $derived(families.flatMap(family => sessionGroupRows(family) as UsageRow[]));
+  const rows = $derived(selectedFamily ? sessionGroupRows(selectedFamily) as UsageRow[] : projectRows);
+
+  function select(id: string | null) {
+    selected = id;
+    subagentsOpen = false;
+  }
+
   const [scopeTokens, scopeCredits] = $derived(totals(rows));
   const [projectTokens, projectCredits] = $derived(totals(projectRows));
   const byModel = params.get("group") === "model" || design === "sessionByModel";
@@ -69,12 +67,11 @@
           ? "Estimated credits are unavailable for some models or records."
           : null);
   const search = $derived(query.toLowerCase());
-  const filtered = $derived.by(() => families.map(({ root, children }) => {
-    const familyRows = usageRows([root, ...children]);
-    const matchRoot = matches(root, familyRows, search);
-    const childMatches = children.map(child => matches(child, child.rows, search));
-    return { root, children, familyRows, matchRoot, childMatches,
-      visible: matchRoot || childMatches.some(Boolean) };
+  const filtered = $derived(families.map(family => {
+    const { root, children } = family;
+    const familyRows = sessionGroupRows(family) as UsageRow[];
+    return { root, familyRows, visible:
+      matches(root, familyRows, search) || children.some(child => matches(child, child.rows, search)) };
   }));
 
   function compactDate(session: Session) {
@@ -95,7 +92,7 @@
   function applyDate(from: string, to: string) {
     start = from;
     end = to;
-    selected = null;
+    select(null);
   }
 
   onMount(() => {
@@ -165,9 +162,9 @@
   </span>
 {/snippet}
 
-{#snippet sessionButton(session: Session, items: UsageRow[], hidden = false)}
-  <button type="button" hidden={hidden} class="session-item" class:selected={pick === session}
-    data-session={positions.get(session.id)} aria-pressed={pick === session} onclick={() => selected = session.id}>
+{#snippet sessionButton(session: Session, items: UsageRow[])}
+  <button type="button" class="session-item" class:selected={pick === session}
+    data-session={positions.get(session.id)} aria-pressed={pick === session} onclick={() => select(session.id)}>
     <div class="row"><span class="session-title" title={session.n}>{session.n}</span>
       <span class="mono">{credits(totals(items)[1])}</span></div>
     <div class="row" style="margin-top:6px">
@@ -239,7 +236,7 @@
           {#each [
             ["Project tokens", tokens(projectTokens), "Selected period"],
             ["Estimated credits", credits(projectCredits), "OpenAI standard rates · 2026-12-18"],
-            ["Sessions", String(visible.length), "Activity status unavailable"],
+            ["Sessions", String(families.length), "Activity status unavailable"],
             ["Models", String(new Set(projectRows.map(r => r[1])).size), "Unique models"],
           ] as [label, value, note] (label)}
             <div><span class="secondary">{label}</span><div class="metric">{value}</div><span class="meta">{note}</span></div>
@@ -255,29 +252,15 @@
             <input id="session-query" type="search" placeholder="Search sessions" aria-label="Search sessions" bind:value={query}/>
           </div>
           <button type="button" class="session-item" class:selected={!pick} data-session="-1"
-            aria-pressed={!pick} onclick={() => selected = null}>
+            aria-pressed={!pick} onclick={() => select(null)}>
             <div class="row"><span class="session-title">All sessions</span><span class="mono">{credits(projectCredits)}</span></div>
             <span class="meta">Project total · estimated credits</span>
           </button>
           <div class="list-divider"></div>
           <div class="session-list-body">
-            {#each filtered as { root, children, familyRows, matchRoot, childMatches, visible: shown } (root.id)}
+            {#each filtered as { root, familyRows, visible: shown } (root.id)}
               <div class="session-family" hidden={!shown}>
                 {@render sessionButton(root, familyRows)}
-                {#if children.length}
-                  <details class="subagent-list" data-family-root={root.id}
-                    open={(search && childMatches.some(Boolean)) || children.includes(pick as Session) || Boolean(expanded.get(root.id))}>
-                    <summary onclick={(event) => { if (!search) {
-                      const details = event.currentTarget.parentElement as HTMLDetailsElement;
-                      expanded.set(root.id, !details.open);
-                    } }}>
-                      {children.length} linked {children.length === 1 ? "subagent" : "subagents"}
-                    </summary>
-                    <div>{#each children as child, i (child.id)}
-                      {@render sessionButton(child, child.rows, !matchRoot && !childMatches[i])}
-                    {/each}</div>
-                  </details>
-                {/if}
               </div>
             {/each}
             <div class="empty-state" id="session-empty" hidden={filtered.some(s => s.visible)}>No matching sessions</div>
@@ -291,16 +274,16 @@
               <div class="stepper">
                 <button type="button" class="icon-control" id="session-prev" title={idx === 0 ? "All sessions" : "Previous session"}
                   aria-label={idx === 0 ? "All sessions" : "Previous session"} disabled={!pick}
-                  onclick={() => selected = visible[idx - 1]?.id ?? null}>
+                  onclick={() => select(families[idx - 1]?.root.id ?? null)}>
                   {@render chevron("previous")}
                 </button>
-                <span class="session-position" aria-label={pick ? "Thread " + (idx + 1) + " of " + visible.length : "All sessions"}>
-                  {#if pick}<span class="current">{idx + 1}</span><span>of</span><span>{visible.length}</span>
+                <span class="session-position" aria-label={pick ? "Session " + (idx + 1) + " of " + families.length : "All sessions"}>
+                  {#if pick}<span class="current">{idx + 1}</span><span>of</span><span>{families.length}</span>
                   {:else}<span>All</span>{/if}
                 </span>
                 <button type="button" class="icon-control" id="session-next" title={idx === -1 ? "First session" : "Next session"}
-                  aria-label={idx === -1 ? "First session" : "Next session"} disabled={idx >= visible.length - 1}
-                  onclick={() => selected = visible[idx + 1]?.id ?? null}>
+                  aria-label={idx === -1 ? "First session" : "Next session"} disabled={idx >= families.length - 1}
+                  onclick={() => select(families[idx + 1]?.root.id ?? null)}>
                   {@render chevron("next")}
                 </button>
               </div>
@@ -322,21 +305,18 @@
               <div><span>Roles</span><strong>{new Set(rows.map(r => r[0])).size}</strong></div>
               <div><span>Models</span><strong>{new Set(rows.map(r => r[1])).size}</strong></div>
             </div>
-            {#if mainThread?.parentId}
+            {#if selectedFamily?.parentUnverified}
               <p class="meta">Parent thread not available in this project and period.</p>
-            {:else}
-              <section class="main-thread-models" aria-label={modelLabel}>
-                <h3>{modelLabel}</h3>
-                {#if mainThread}<p class="meta">{mainThread.n}{mainThread.role ? " · " + mainThread.role : ""}</p>{/if}
-                {#if recordedModels.size}
-                  <ul>{#each recordedModels as [model, count] (model)}
-                    <li><span>{model || "Unknown model"}</span><span class="meta">{tokens(count)} tokens</span></li>
-                  {/each}</ul>
-                {:else}<p class="meta">No model usage recorded for this thread.</p>{/if}
-              </section>
             {/if}
-            {#if linked}
-              <p class="meta">Includes {linked} linked {linked === 1 ? "thread" : "threads"} in the selected period · same project.</p>
+            {#if selectedFamily?.children.length}
+              <details class="session-subagents" bind:open={subagentsOpen}>
+                <summary>{selectedFamily.children.length} linked {selectedFamily.children.length === 1 ? "subagent" : "subagents"}</summary>
+                <ul>
+                  {#each selectedFamily.children as child (child.id)}
+                    <li><span>{child.n}</span><span class="meta">{child.role || "Role not recorded"}</span></li>
+                  {/each}
+                </ul>
+              </details>
             {/if}
             {#if scoped.some(s => s.state === "Partial telemetry")}
               <p class="meta">Incomplete usage. Totals include only recorded usage that can be attributed.</p>
@@ -349,3 +329,10 @@
   </div>
   {/if}
 </main>
+
+<style>
+  .session-subagents { margin: 8px 0; color: var(--secondary); font-size: 13px; }
+  .session-subagents summary { cursor: pointer; width: fit-content; }
+  .session-subagents ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  .session-subagents li { display: flex; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; padding: 4px 0; overflow-wrap: anywhere; }
+</style>

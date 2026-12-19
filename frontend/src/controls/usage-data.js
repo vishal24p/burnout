@@ -30,6 +30,8 @@ export const projectRows = (data) =>
     sessions: sessions.map((s) => ({
       id: s.id,
       parentId: s.parent_id,
+      rootId: s.root_id,
+      lineageConflict: s.lineage_conflict === true,
       role: typeof s.role === "string" && s.role.trim() ? s.role : null,
       n:
         typeof s.title === "string" && s.title.trim()
@@ -50,57 +52,62 @@ export const projectRows = (data) =>
   }));
 
 
-// Follow only recorded parent IDs within this project. Apply the date
-// filter after traversal so an older intermediate thread does not hide a child.
-export function usageScope(selected, projectSessions, visibleSessions) {
-  if (!selected) return visibleSessions;
-  const children = new Map();
-  for (const session of projectSessions) {
-    if (!session.parentId) continue;
-    if (!children.has(session.parentId)) children.set(session.parentId, []);
-    children.get(session.parentId).push(session);
-  }
-  const seen = new Set([selected.id]);
-  const descendants = [selected];
-  for (const session of descendants) {
-    for (const child of children.get(session.id) ?? []) {
-      if (child.id === selected.id) return [selected];
-      if (!seen.has(child.id)) {
-        descendants.push(child);
-        seen.add(child.id);
-      }
-    }
-  }
-  const visible = new Set(visibleSessions);
-  return descendants.filter(session => visible.has(session));
-}
-
-// Build a single visible family per verified parent chain. Missing parents never
-// pull sessions across projects or dates; cycles do not establish ancestry.
+// Resolve only explicit links within the current project. A recorded session_id
+// can locate the root when its intermediate parent rollout isn't available.
 export function sessionGroups(projectSessions, visibleSessions) {
   const byId = new Map(projectSessions.map(session => [session.id, session]));
-  const visible = new Set(visibleSessions);
-  const roots = new Map();
+  const visible = new Set(visibleSessions.map(session => session.id));
   const groups = new Map();
-  for (const session of visibleSessions) {
-    if (!roots.has(session.id)) {
-      const chain = [];
-      const seen = new Set();
-      let node = session;
-      while (node && !roots.has(node.id) && !seen.has(node.id)) {
-        seen.add(node.id);
-        chain.push(node);
-        node = byId.get(node.parentId);
+
+  function resolve(session) {
+    const seen = new Set();
+    const declarations = new Set();
+    let node = session;
+    for (;;) {
+      if (node.lineageConflict || seen.has(node.id)) return { root: session, verified: false };
+      seen.add(node.id);
+      if (node.rootId) declarations.add(node.rootId);
+      if (declarations.size > 1) return { root: session, verified: false };
+      const parent = byId.get(node.parentId);
+      if (parent) {
+        node = parent;
+        continue;
       }
-      let root = node && (seen.has(node.id) ? null : roots.get(node.id));
-      for (const ancestor of chain.reverse()) {
-        if (root === undefined && visible.has(ancestor)) root = ancestor;
-        roots.set(ancestor.id, root);
+      const [declared] = declarations;
+      if (declared && declared !== node.id) {
+        const candidate = byId.get(declared);
+        if (candidate && !candidate.lineageConflict && !candidate.parentId && (!candidate.rootId || candidate.rootId === declared))
+          return { root: candidate, verified: true };
+        return { root: node, verified: false };
       }
+      return { root: node, verified: !node.parentId };
     }
-    const root = roots.get(session.id) ?? session;
-    if (!groups.has(root.id)) groups.set(root.id, { root, children: [] });
-    if (session !== root) groups.get(root.id).children.push(session);
   }
-  return [...groups.values()];
+
+  for (const id of visible) {
+    const session = byId.get(id);
+    if (!session) continue;
+    const { root, verified } = resolve(session);
+    if (!groups.has(root.id))
+      groups.set(root.id, { root, members: [], children: [], orchestrator: false, parentUnverified: false });
+    const group = groups.get(root.id);
+    group.members.push(session);
+    if (session.id !== root.id) group.children.push(session);
+    if (!verified) group.parentUnverified = true;
+    if (verified && (session.id !== root.id || /^orchestrator$/i.test(root.role ?? "")))
+      group.orchestrator = true;
+  }
+  return [...groups.values()].map(group => {
+    if (group.parentUnverified) group.orchestrator = false;
+    return group;
+  });
+}
+
+export function sessionGroupRows(group) {
+  const { root, members, orchestrator } = group;
+  // Root first, matching the inspector. Child usage is never used as root usage.
+  const primary = members.find(session => session.id === root.id);
+  const subagentRows = members.filter(session => session.id !== root.id).flatMap(session => session.rows);
+  const rootRows = (primary?.rows ?? []).map(row => orchestrator ? ["Orchestrator", ...row.slice(1)] : row);
+  return [...rootRows, ...subagentRows];
 }

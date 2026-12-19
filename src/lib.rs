@@ -54,6 +54,10 @@ pub struct Session {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    root_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lineage_conflict: bool,
     #[serde(skip)]
     agent_nickname: Option<String>,
     pub usage: Vec<Usage>,
@@ -154,6 +158,53 @@ fn add_usage(
     );
 }
 
+fn merge_link<T: Eq>(slot: &mut Option<T>, incoming: Option<T>) -> bool {
+    let Some(incoming) = incoming else {
+        return false;
+    };
+    if let Some(existing) = slot.as_ref() {
+        return existing != &incoming;
+    }
+    *slot = Some(incoming);
+    false
+}
+
+fn lineage_id(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && !s.chars().any(char::is_control))
+}
+
+fn record_root(session: &mut Session, payload: &Value) {
+    session.lineage_conflict |= merge_link(
+        &mut session.root_id,
+        lineage_id(&payload["session_id"]).map(str::to_owned),
+    );
+}
+
+fn record_lineage(session: &mut Session, payload: &Value) {
+    let direct = lineage_id(&payload["parent_thread_id"]);
+    let spawn = payload
+        .pointer("/source/subagent/thread_spawn/parent_thread_id")
+        .and_then(lineage_id);
+    for parent in [direct, spawn] {
+        session.lineage_conflict |= merge_link(&mut session.parent_id, parent.map(str::to_owned));
+    }
+    record_root(session, payload);
+}
+
+fn recorded_role(payload: &Value) -> Option<&str> {
+    [
+        payload.get("agent_role"),
+        payload.get("agent_type"),
+        payload.pointer("/source/subagent/thread_spawn/agent_role"),
+        payload.pointer("/source/subagent/thread_spawn/agent_type"),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(lineage_id)
+}
+
 pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     let mut s = Session::default();
     let mut line = Vec::with_capacity(4096);
@@ -164,6 +215,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     let mut categories_complete = true;
     let mut turn_id: Option<String> = None;
     let mut linked_fork = false;
+    let mut copied_fork = false;
     let mut records = Vec::new();
     let mut responses = HashSet::new();
     let mut exact_total = 0u64;
@@ -223,30 +275,14 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         };
         match kind {
             Some("session_meta") if s.id.is_empty() => {
-                s.parent_id = p["parent_thread_id"]
-                    .as_str()
-                    .or_else(|| {
-                        p.pointer("/source/subagent/thread_spawn/parent_thread_id")
-                            .and_then(Value::as_str)
-                    })
-                    .filter(|v| !v.is_empty())
-                    .map(str::to_owned);
-                linked_fork = s.parent_id.is_some()
-                    && p["forked_from_id"]
-                        .as_str()
-                        .is_some_and(|id| !id.is_empty());
+                record_lineage(&mut s, &p);
+                copied_fork = lineage_id(&p["forked_from_id"]).is_some();
+                linked_fork = copied_fork && s.parent_id.is_some();
                 s.agent_nickname = p["agent_nickname"]
                     .as_str()
                     .filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control))
                     .map(str::to_owned);
-                s.role = p["agent_role"]
-                    .as_str()
-                    .or_else(|| {
-                        p.pointer("/source/subagent/thread_spawn/agent_role")
-                            .and_then(Value::as_str)
-                    })
-                    .filter(|v| !v.trim().is_empty())
-                    .map(str::to_owned);
+                s.role = recorded_role(&p).map(str::to_owned);
                 s.id = p["id"].as_str().unwrap_or_default().to_owned();
                 s.cwd = p["cwd"].as_str().unwrap_or_default().to_owned();
                 s.timestamp = p["timestamp"]
@@ -256,13 +292,9 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .to_owned();
             }
             Some("session_meta") if p["id"].as_str() == Some(s.id.as_str()) => {
-                let role = p["agent_role"]
-                    .as_str()
-                    .or_else(|| {
-                        p.pointer("/source/subagent/thread_spawn/agent_role")
-                            .and_then(Value::as_str)
-                    })
-                    .filter(|v| !v.trim().is_empty());
+                record_lineage(&mut s, &p);
+                copied_fork |= lineage_id(&p["forked_from_id"]).is_some();
+                let role = recorded_role(&p);
                 if let Some(role) = role {
                     match &s.role {
                         Some(existing) if existing != role => {
@@ -292,6 +324,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                 effort = p["effort"].as_str().unwrap_or("Unknown effort").to_owned();
             }
             Some("token_usage_record") if p["thread_id"].as_str() == Some(s.id.as_str()) => {
+                record_root(&mut s, &p);
                 let Some((id, tokens)) = p["response_id"]
                     .as_str()
                     .filter(|id| !id.is_empty())
@@ -358,6 +391,8 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
             _ => {}
         }
     }
+    linked_fork |=
+        copied_fork && (s.parent_id.is_some() || s.root_id.as_deref().is_some_and(|id| id != s.id));
     if linked_fork || (!responses.is_empty() && exact_total >= total) {
         // Legacy cumulative events in copied forks can contain the parent's usage.
         // Only response records explicitly owned by the child are safe to count there.
@@ -374,6 +409,12 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         for usage in &mut s.usage {
             usage.estimated_credits = None;
         }
+    }
+    s.lineage_conflict |= s.parent_id.as_deref() == Some(s.id.as_str())
+        || (s.parent_id.is_some() && s.root_id.as_deref() == Some(s.id.as_str()));
+    if s.lineage_conflict {
+        s.parent_id = None;
+        s.root_id = None;
     }
     Ok((!s.id.is_empty() && !s.cwd.is_empty()).then_some(s))
 }
@@ -684,6 +725,7 @@ impl Index {
         }
         let mut conflicting_sessions = 0;
         let mut by_id = BTreeMap::<&str, Option<(&Path, &Session)>>::new();
+        let mut lineages = HashMap::<&str, (Option<&str>, Option<&str>, bool)>::new();
         for (path, (_, session)) in &self.files {
             let Some(s) = session else {
                 continue;
@@ -691,6 +733,10 @@ impl Index {
             if prefs.forgotten.contains(&s.id) {
                 continue;
             }
+            let (parent, root, conflict) = lineages.entry(&s.id).or_default();
+            *conflict |= s.lineage_conflict
+                | merge_link(parent, s.parent_id.as_deref())
+                | merge_link(root, s.root_id.as_deref());
             by_id
                 .entry(&s.id)
                 .and_modify(|selected| {
@@ -726,9 +772,19 @@ impl Index {
             }
             if prefs.approved.contains(&s.cwd) || prefs.auto_track_projects {
                 let mut session = s.clone();
+                if let Some(&(parent, root, conflicting)) = lineages.get(s.id.as_str()) {
+                    session.lineage_conflict =
+                        conflicting || (parent.is_some() && root == Some(s.id.as_str()));
+                    session.parent_id = parent
+                        .filter(|_| !session.lineage_conflict)
+                        .map(str::to_owned);
+                    session.root_id = root
+                        .filter(|_| !session.lineage_conflict)
+                        .map(str::to_owned);
+                }
                 session.title = titles.get(&s.id).cloned();
                 if session.title.is_none() {
-                    if let Some(parent) = s.parent_id.as_ref().and_then(|id| titles.get(id)) {
+                    if let Some(parent) = session.parent_id.as_ref().and_then(|id| titles.get(id)) {
                         let agent = s.agent_nickname.as_deref().or(s.role.as_deref());
                         session.title = Some(match agent {
                             Some(name) => format!("{parent} · Subagent ({name})"),
