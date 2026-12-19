@@ -10,7 +10,9 @@ use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow,
 };
 
+mod limits;
 mod startup_bounds;
+mod notifications;
 use tauri_plugin_dialog::DialogExt;
 
 struct AppState {
@@ -24,6 +26,10 @@ struct AppState {
 struct View {
     setup: bool,
     paused: bool,
+    start_with_windows: bool,
+    keep_in_tray: bool,
+    notifications_enabled: bool,
+    auto_track_projects: bool,
     source_available: bool,
     usage: Snapshot,
 }
@@ -40,6 +46,28 @@ fn source_available(source: &Path) -> bool {
 }
 
 #[tauri::command]
+async fn account_limits(app: AppHandle) -> Result<limits::Limits, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let source = {
+            let guard = state.engine.lock().map_err(|_| "Settings unavailable")?;
+            root(&guard.0, &state)
+        };
+        if !source_available(&source) || source.to_string_lossy().starts_with("\\\\") {
+            return Err("Selected local Codex source is unavailable".into());
+        }
+        let result = limits::read(&source)?;
+        let guard = state.engine.lock().map_err(|_| "Settings unavailable")?;
+        if root(&guard.0, &state) != source {
+            return Err("Codex source changed; retry".into());
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|_| "Usage limits unavailable".to_string())?
+}
+
+#[tauri::command]
 async fn snapshot(app: AppHandle) -> Result<View, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -49,6 +77,10 @@ async fn snapshot(app: AppHandle) -> Result<View, String> {
         Ok(View {
             setup: prefs.setup,
             paused: prefs.paused,
+            start_with_windows: prefs.start_with_windows,
+            keep_in_tray: prefs.keep_in_tray,
+            notifications_enabled: prefs.notifications_enabled,
+            auto_track_projects: prefs.auto_track_projects,
             source_available: source_available(&source),
             usage: {
                 let mut permitted = prefs.clone();
@@ -112,6 +144,17 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
             "skip" => {
                 prefs.setup = true;
                 prefs.paused = true;
+            }
+            "auto-track-on" => prefs.auto_track_projects = true,
+            "auto-track-off" => prefs.auto_track_projects = false,
+            "notifications_on" => prefs.notifications_enabled = true,
+            "notifications_off" => prefs.notifications_enabled = false,
+            "tray_on" => prefs.keep_in_tray = true,
+            "tray_off" => prefs.keep_in_tray = false,
+            "startup_on" | "startup_off" => {
+                let enabled = op == "startup_on";
+                set_startup(enabled)?;
+                prefs.start_with_windows = enabled;
             }
             "pause" => prefs.paused = true,
             "resume" => prefs.paused = false,
@@ -179,7 +222,12 @@ async fn change(app: AppHandle, op: String, path: Option<String>) -> Result<(), 
             }
             _ => return Err("Unsupported action".into()),
         }
-        prefs.save(&state.path).map_err(|e| e.to_string())?;
+        if let Err(error) = prefs.save(&state.path) {
+            if op == "startup_on" || op == "startup_off" {
+                let _ = set_startup(saved.start_with_windows);
+            }
+            return Err(error.to_string());
+        }
         if op == "forget" || prefs.codex_home != saved.codex_home {
             *index = Index::default();
         }
@@ -220,9 +268,27 @@ fn fit_startup_window(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+fn set_startup(enabled: bool) -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|_| "Cannot find the application executable")?;
+    let mut cmd = std::process::Command::new("reg.exe");
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    if enabled {
+        cmd.args(["add", key, "/v", "Burnout", "/t", "REG_SZ", "/d"])
+            .arg(format!("\"{}\"", executable.display())).arg("/f");
+    } else {
+        cmd.args(["delete", key, "/v", "Burnout", "/f"]);
+    }
+    let output = cmd.output().map_err(|_| "Could not update Windows startup")?;
+    if output.status.success() || (!enabled && String::from_utf8_lossy(&output.stderr).contains("unable to find")) { Ok(()) }
+    else { Err("Could not update Windows startup".into()) }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("preferences.json");
             let default_source = match std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
@@ -234,6 +300,27 @@ fn main() {
                 path,
                 default_source,
                 engine: Mutex::new((prefs, Index::default())),
+            });
+            let notification_app = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut tracker = notifications::PendingNotifications::default();
+                loop {
+                    let state = notification_app.state::<AppState>();
+                    let batch = if let Ok(mut guard) = state.engine.lock() {
+                        let (prefs, index) = &mut *guard;
+                        if prefs.setup && !prefs.paused && prefs.notifications_enabled {
+                            let source = root(prefs, &state);
+                            match index.scan(&source, prefs) {
+                                Ok(snapshot) if snapshot.errors == 0 => tracker.pending(true, &snapshot.pending),
+                                _ => Vec::new(),
+                            }
+                        } else { tracker.pending(false, &[]) }
+                    } else { Vec::new() };
+                    if !batch.is_empty() && notifications::notify(&notification_app, batch.len()).is_ok() {
+                        tracker.delivered(batch);
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                }
             });
             if let Err(err) = (|| -> tauri::Result<()> {
                 let show = tauri::menu::MenuItem::with_id(
@@ -251,7 +338,7 @@ fn main() {
                     None::<&str>,
                 )?;
                 let menu = tauri::menu::Menu::with_items(app, &[&show, &quit])?;
-                let mut tray = tauri::tray::TrayIconBuilder::new()
+                let mut tray = tauri::tray::TrayIconBuilder::with_id("main")
                     .menu(&menu)
                     .tooltip("Burnout");
                 if let Some(icon) = app.default_window_icon() {
@@ -280,7 +367,22 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![snapshot, change, profile_name])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                let keep = state.engine.lock().map(|guard| guard.0.keep_in_tray).unwrap_or(false);
+                if keep && window.app_handle().tray_by_id("main").is_some() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            change,
+            profile_name,
+            account_limits
+        ])
         .run(tauri::generate_context!())
         .expect("Burnout could not start");
 }

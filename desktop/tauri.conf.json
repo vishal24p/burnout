@@ -3,7 +3,7 @@
   "productName": "Burnout",
   "version": "0.1.11",
   "identifier": "dev.vishal24p.burnout",
-  "build": { "frontendDist": "../ui" },
+  "build": { "frontendDist": "ui-dist" },
   "app": {
     "withGlobalTauri": true,
     "windows": [{ "label":"main", "title":"Burnout", "decorations":false, "visible":false, "width":1280,"height":800,"minWidth":820,"minHeight":480 }],

@@ -92,7 +92,7 @@ const origin=process.env.BURNOUT_FIXTURE_URL || 'http://127.0.0.1:8394';
     await live.locator(".fold-model").filter({hasText:"fixture-model"}).waitFor();
     assert.equal(await live.getByText('Improve extraction pipeline',{exact:true}).count(),0);
     await live.getByRole('link',{name:'Overview'}).click();
-    await live.getByText('Account allowance is not available from this local index.').waitFor();
+    await live.getByText('Current account limits unavailable. Check Codex sign-in and try again.').waitFor();
     assert.equal(await live.getByText('5-hour window',{exact:true}).count(),0);
     for (const missing of [false,true]){
       await live.goto(origin+'/ui/screens/06.html'+(missing?'?missing':''));

@@ -4,8 +4,19 @@
   const params = new URLSearchParams(location.search);
   const page = location.pathname.match(/(\d\d)\.html$/)?.[1];
   const desktop = Boolean(invoke);
-  const live = desktop && !params.has("demo");
+  const live = desktop;
+  const livePages = ["01", "02", "03", "06", "21", "22", "23", "24", "39", "40", "41"];
+  if (live && page && !livePages.includes(page)) {
+    location.replace("02.html");
+    return;
+  }
   const root = document.documentElement;
+  if (live && ["01", "02", "03", "04", "05", "07", "08", "09", "10"].includes(page)) {
+    root.classList.add("burnout-loading");
+    const style = document.createElement("style");
+    style.textContent = ".burnout-loading .window-shell > main{visibility:hidden}.burnout-loading .window-shell::after{content:'Loading local usage…';position:absolute;top:90px;left:110px;color:#aaa;font:14px sans-serif}";
+    document.head.append(style);
+  }
   if (desktop) {
     root.classList.add("burnout-native");
     try {
@@ -14,8 +25,9 @@
   }
   const screens = window.burnoutRoutes;
   const route = (number, project) => {
+    if (live && !livePages.includes(number)) return;
     const url = new URL(number + ".html", location.href);
-    if (params.has("demo")) url.searchParams.set("demo", "");
+    if (!desktop && params.has("demo")) url.searchParams.set("demo", "");
     if (project) url.searchParams.set("project", project);
     location.assign(url.href);
   };
@@ -32,7 +44,7 @@
   };
   const basename = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
   let snapshot;
-  const get = () => snapshot ||= invoke("snapshot");
+  const get = () => snapshot ||= invoke("snapshot").then(data => { window.burnoutStatus?.(data); return data; });
   let lastData;
   let refreshRender;
   let projectTemplate;
@@ -45,20 +57,75 @@
   const projectRows = data => Object.entries(data.usage.projects).map(([path, sessions]) => ({
     name: basename(path), path, id: path,
     sessions: sessions.map(s => ({
-      id:s.id, n: "Session " + s.id.slice(0, 8), date: hasDate(s.timestamp) ? s.timestamp.slice(0,10) : "Unknown date", t: hasDate(s.timestamp) ? s.timestamp.slice(11,16) : "",
+      id:s.id, n: typeof s.title === "string" && s.title.trim() ? s.title : "Session " + s.id.slice(0, 8), date: hasDate(s.timestamp) ? s.timestamp.slice(0,10) : "Unknown date", t: hasDate(s.timestamp) ? s.timestamp.slice(11,16) : "",
       state: s.partial ? "Partial telemetry" : "Recorded",
-      rows: s.usage.map(u => ["Unknown role", u.model, u.effort, u.tokens / 1000, 0])
+      rows: s.usage.map(u => [s.role || "Unknown role", u.model, u.effort, u.tokens / 1000, Number.isFinite(u.estimated_credits) ? u.estimated_credits : NaN])
     }))
   }));
   const fail = error => {
     const node = el("div","panel","Burnout could not load local usage. " + String(error));
     node.setAttribute("role","alert");
-    (document.querySelector("#content") || document.querySelector("main") || document.body).replaceChildren(node);
+    (document.querySelector("main") || document.body).replaceChildren(node);
+    root.classList.remove("burnout-loading");
   };
   const action = async (op, path) => {
     try { await invoke("change", {op, path: path ?? null}); snapshot = null; return true; }
     catch (e) { fail(e); return false; }
   };
+  function showAccountLimits(panel, account) {
+    const title = panel.querySelector("h2");
+    const body = el("div", "account-limits-body");
+    body.append(el("p", "section-note", "Loading current account usage…"));
+    panel.replaceChildren(title, body);
+    let active = true;
+    const refresh = async () => {
+      try {
+        const data = await invoke("account_limits");
+        if (!active) return;
+        const parts = [];
+        if (data.plan) parts.push(el("p", "section-note", `Plan: ${data.plan}`));
+        const windows = el("div", "quota-windows");
+        for (const [index, window] of [data.primary, data.secondary].entries()) {
+          if (!window || !Number.isFinite(window.used_percent)) continue;
+          const minutes = window.window_minutes;
+          const label = minutes === 300 ? "5-hour window" : minutes === 10080 ? "Weekly window" : minutes === 43200 ? "Monthly window" : Number.isFinite(minutes) ? `${minutes}-minute window` : `Usage window ${index + 1}`;
+          const remaining = Math.max(0, Math.min(100, 100 - window.used_percent));
+          const text = `${remaining.toFixed(1)}%`;
+          const item = el("div", "quota-window");
+          item.dataset.quotaState = remaining <= 10 ? "critical" : remaining <= 25 ? "low" : "normal";
+          item.append(el("div", "quota-heading", label));
+          const value = el("div", "quota-value");
+          value.append(el("strong", "mono", text), el("span", null, "left"));
+          item.append(value);
+          const meter = el("div", "quota-meter");
+          meter.setAttribute("role", "meter");
+          meter.setAttribute("aria-label", `${label} allowance remaining`);
+          meter.setAttribute("aria-valuemin", "0");
+          meter.setAttribute("aria-valuemax", "100");
+          meter.setAttribute("aria-valuenow", String(remaining));
+          meter.setAttribute("aria-valuetext", `${text} remaining`);
+          const fill = el("span");
+          fill.style.height = `${remaining}%`;
+          meter.append(fill);
+          item.append(meter);
+          const meta = el("div", "quota-meta");
+          if (window.resets_at) meta.append(el("span", null, `Resets ${new Date(window.resets_at * 1000).toLocaleString()}`));
+          item.append(meta);
+          windows.append(item);
+        }
+        if (windows.children.length) parts.push(windows);
+        else parts.push(el("p", "section-note", "Usage limits unavailable."));
+        if (data.checked_at) parts.push(el("p", "section-note", `Checked ${new Date(data.checked_at * 1000).toLocaleString()}`));
+        body.replaceChildren(...parts);
+      } catch (_) {
+        if (active) body.replaceChildren(el("p", "section-note", "Current account limits unavailable. Check Codex sign-in and try again."));
+      }
+    };
+    refresh();
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+    window.addEventListener("pagehide", () => { active = false; clearInterval(timer); }, {once:true});
+  }
+
   let approvalHandlers;
   function approval(path) {
     const modal = document.querySelector("#project-approval-dialog");
@@ -66,6 +133,7 @@
     approvalHandlers?.abort();
     approvalHandlers = new AbortController();
     window.burnoutProjectApproval.show({id:path, name:basename(path)});
+    modal.querySelector("#approval-project-copy").textContent = "Allow Burnout to track recorded token usage for this project?";
     ["#approval-approve", "#approval-ignore"].forEach((id, i) => {
       const button = modal.querySelector(id);
       button.addEventListener("click", async event => {
@@ -84,6 +152,7 @@
 
   window.burnout = {
     live,
+    ready() { root.classList.remove("burnout-loading"); },
     loadSwitzer() {
       // The designer's licensed webfont provider remains the source; no Switzer binary is shipped.
       // Desktop stays offline and can use Switzer installed by its owner.
@@ -114,7 +183,7 @@
           if (account && !account.parentElement.dataset.liveQuota) {
             const panel = account.parentElement;
             panel.dataset.liveQuota = "true";
-            panel.replaceChildren(account, el("p","section-note","Account allowance is not available from this local index."));
+            showAccountLimits(panel, account);
           }
           const trend = document.getElementById("trend-title");
           if (trend && trend.textContent !== "Usage over time") trend.textContent = "Usage over time";
@@ -138,6 +207,7 @@
         if (document.hidden || !refreshRender) return;
         try {
           const data = await invoke("snapshot");
+          window.burnoutStatus?.(data);
           const old = lastData;
           lastData = data;
           snapshot = Promise.resolve(data);
@@ -154,6 +224,7 @@
       const list = document.querySelector("#content > .project-list");
       projectTemplate ||= list.querySelector("a.project-row").cloneNode(true);
       const empty = list.querySelector("#project-empty");
+      const noProjects = list.querySelector("#no-monitored-projects");
       const query = document.querySelector("#search-projects")?.value.toLowerCase() || "";
       const rows = [];
       for (const p of projects.filter(p=>(p.name+" "+p.path).toLowerCase().includes(query))) {
@@ -167,7 +238,8 @@
         row.querySelector(".meta").textContent = p.path;
         row.querySelector('[data-val="sessions"]').textContent = sessions.length;
         row.querySelector('[data-val="tokens"]').textContent = tok(sum(allrows(sessions))[0]);
-        row.querySelector('[data-val="credits"]').textContent = "—";
+        const credits = sum(allrows(sessions))[1];
+        row.querySelector('[data-val="credits"]').textContent = Number.isFinite(credits) ? credits.toFixed(2) : "—";
         rows.push(row);
       }
       for (const path of lastData.usage.pending) {
@@ -196,8 +268,12 @@
         rows.push(section);
       }
       empty.textContent = query ? "No matching projects" : "No approved projects yet";
-      empty.hidden = rows.length !== 0;
-      list.replaceChildren(...rows, empty);
+      const noMonitoredProjects = !query && rows.length === 0;
+      empty.hidden = rows.length !== 0 || noMonitoredProjects;
+      if (noProjects) noProjects.hidden = !noMonitoredProjects;
+      const heading = document.querySelector('#content > .project-row.head');
+      if (heading) heading.hidden = noMonitoredProjects;
+      list.replaceChildren(...rows, ...(noProjects ? [noProjects] : []), empty);
     }
   };
 
@@ -414,6 +490,21 @@
   });
 
   document.addEventListener("click", async event => {
+    if (live && page === "24" && event.target.closest("#delete-action")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const button = event.target.closest("#delete-action");
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await invoke("change", {op:"forget", path:null});
+        snapshot = null;
+        route("40");
+      } catch (error) {
+        fail(error);
+      }
+      return;
+    }
     const target = event.target.closest("[data-doop-action]");
     if (!target) return;
     const [kind,id] = (target.dataset.doopAction || "").split(":");
@@ -433,9 +524,7 @@
         if (await action(label==="Pause monitoring"?"pause":"resume")) route(label==="Pause monitoring"?"23":"06");
         return;
       }
-      if ((page==="24" || page==="41") && (label==="Delete history" || label==="Try again")) {
-        route(await action("forget")?"40":"41"); return;
-      }
+      if (page==="41" && label==="Try again") { route("24"); return; }
       if (page==="39" && label==="Choose folder") {
         if (await action("choose")) {
           const info=await get().catch(fail);
@@ -468,7 +557,36 @@
       const s = await get().catch(fail);
       if (!s) return;
       if (page==="06" && s.paused) { route("23"); return; }
-      for(const b of document.querySelectorAll(".toggle")) { b.setAttribute("aria-checked","false"); b.disabled=true; b.title="Not available in this build"; }
+      const toggles = {
+        "Start with Windows": ["startWithWindows", "startup"],
+        "Keep running in the tray": ["keepInTray", "tray"],
+        "Notifications": ["notificationsEnabled", "notifications"],
+        "Project detection": ["autoTrackProjects", "auto-track", true]
+      };
+      for (const b of document.querySelectorAll(".toggle")) {
+        const setting = toggles[b.getAttribute("aria-label")];
+        if (!setting) {
+          b.setAttribute("aria-checked", "false"); b.disabled = true; b.title = "Not available in this build";
+          b.insertAdjacentElement("afterend", el("span", "meta", "Not available"));
+          continue;
+        }
+        const [field, operation, inverted] = setting;
+        b.setAttribute("aria-checked", String(inverted ? !s[field] : Boolean(s[field])));
+        b.addEventListener("click", async event => {
+          event.preventDefault(); event.stopImmediatePropagation();
+          if (b.disabled) return;
+          b.disabled = true;
+          const next = b.getAttribute("aria-checked") !== "true";
+          try {
+            await invoke("change", {op: operation + (inverted ? (next ? "-off" : "-on") : (next ? "_on" : "_off")), path: null});
+            snapshot = null;
+            b.setAttribute("aria-checked", String(next));
+          } catch (error) {
+            b.title = "Could not save setting: " + String(error);
+            b.insertAdjacentElement("afterend", el("span", "meta", b.title));
+          } finally { b.disabled = false; }
+        }, true);
+      }
       const source = document.querySelector(".settings-layout .source-setting");
       if (source) {
         source.querySelector("p").textContent = s.sourceAvailable

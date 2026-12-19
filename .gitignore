@@ -1,5 +1,6 @@
 /target/
 /desktop/target/
+/desktop/ui-dist/
 /ui/screens/
 /ui/routes.js
 /.playwright/

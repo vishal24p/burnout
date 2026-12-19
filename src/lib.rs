@@ -39,6 +39,10 @@ pub struct Usage {
     pub model: String,
     pub effort: String,
     pub tokens: u64,
+    pub input_tokens: Option<u64>,
+    pub cached_input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub estimated_credits: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -46,6 +50,12 @@ pub struct Session {
     pub id: String,
     pub cwd: String,
     pub timestamp: String,
+    pub role: Option<String>,
+    pub title: Option<String>,
+    #[serde(skip)]
+    parent_id: Option<String>,
+    #[serde(skip)]
+    agent_nickname: Option<String>,
     pub usage: Vec<Usage>,
     pub partial: bool,
 }
@@ -58,11 +68,37 @@ impl Session {
     }
 }
 
+// Standard-rate estimate, OpenAI rate card accessed 2026-12-18; not credits charged.
+fn estimate_credits(
+    model: &str,
+    input: Option<u64>,
+    cached: Option<u64>,
+    output: Option<u64>,
+) -> Option<f64> {
+    let (i, c, o) = (input?, cached?, output?);
+    let (ir, cr, or) = match model {
+        "gpt-6.3-astra" | "gpt-6.2-astra" => (200.0, 10.0, 1000.0),
+        "gpt-6-astra" => (250.0, 25.0, 1250.0),
+        "gpt-6.2-sol" | "gpt-6.1-sol" => (50.0, 2.5, 250.0),
+        "gpt-5.6-sol" => (125.0, 12.5, 750.0),
+        "gpt-5.6-terra" => (50.0, 5.0, 300.0),
+        "gpt-5.6-luna" => (5.0, 0.5, 30.0),
+        "gpt-6.1-terra" => (25.0, 1.25, 125.0),
+        "gpt-6-sol" => (50.0, 5.0, 250.0),
+        "gpt-6-luna" => (2.5, 0.25, 12.5),
+        "gpt-5.3-codex" | "gpt-5.2" => (43.75, 4.375, 350.0),
+        _ => return None,
+    };
+    Some(((i.checked_sub(c)? as f64) * ir + (c as f64) * cr + (o as f64) * or) / 1_000_000.0)
+}
+
 pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     let mut s = Session::default();
     let mut line = Vec::with_capacity(4096);
     let (mut model, mut effort) = ("Unknown model".to_owned(), "Unknown effort".to_owned());
     let mut total = 0u64;
+    let mut categories: Option<(u64, u64, u64)> = Some((0, 0, 0));
+    let mut categories_complete = true;
     loop {
         line.clear();
         if (&mut input)
@@ -104,6 +140,16 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
         };
         match kind {
             Some("session_meta") if s.id.is_empty() => {
+                s.parent_id = p["parent_thread_id"].as_str().or_else(|| p.pointer("/source/subagent/thread_spawn/parent_thread_id").and_then(Value::as_str)).filter(|v| !v.is_empty()).map(str::to_owned);
+                s.agent_nickname = p["agent_nickname"].as_str().filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control)).map(str::to_owned);
+                s.role = p["agent_role"]
+                    .as_str()
+                    .or_else(|| {
+                        p.pointer("/source/subagent/thread_spawn/agent_role")
+                            .and_then(Value::as_str)
+                    })
+                    .filter(|v| !v.trim().is_empty())
+                    .map(str::to_owned);
                 s.id = p["id"].as_str().unwrap_or_default().to_owned();
                 s.cwd = p["cwd"].as_str().unwrap_or_default().to_owned();
                 s.timestamp = p["timestamp"]
@@ -111,6 +157,25 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .or(v.timestamp.as_deref())
                     .unwrap_or_default()
                     .to_owned();
+            }
+            Some("session_meta") if p["id"].as_str() == Some(s.id.as_str()) => {
+                let role = p["agent_role"]
+                    .as_str()
+                    .or_else(|| {
+                        p.pointer("/source/subagent/thread_spawn/agent_role")
+                            .and_then(Value::as_str)
+                    })
+                    .filter(|v| !v.trim().is_empty());
+                if let Some(role) = role {
+                    match &s.role {
+                        Some(existing) if existing != role => {
+                            s.role = None;
+                            s.partial = true;
+                        }
+                        None if !s.partial => s.role = Some(role.to_owned()),
+                        _ => {}
+                    }
+                }
             }
             Some("turn_context") => {
                 model = p["model"]
@@ -125,6 +190,33 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .pointer("/info/total_token_usage/total_tokens")
                     .and_then(Value::as_u64)
                 {
+                    let counts = p.pointer("/info/total_token_usage").and_then(|v| {
+                        Some((
+                            v["input_tokens"].as_u64()?,
+                            v["cached_input_tokens"].as_u64()?,
+                            v["output_tokens"].as_u64()?,
+                        ))
+                    });
+                    let delta_counts = match (categories, counts) {
+                        (Some((a, b, c)), Some((x, y, z)))
+                            if categories_complete
+                                && next >= total
+                                && x >= a
+                                && y >= b
+                                && z >= c
+                                && y <= x
+                                && y - b <= x - a
+                                && (x - a).checked_add(z - c) == Some(next - total) =>
+                        {
+                            Some((x - a, y - b, z - c))
+                        }
+                        _ => None,
+                    };
+                    if delta_counts.is_none() {
+                        categories_complete = false;
+                        s.partial = true;
+                    }
+                    categories = counts.filter(|(x, y, _)| y <= x);
                     let delta = next.saturating_sub(total);
                     if next < total {
                         s.partial = true;
@@ -137,11 +229,40 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                             .find(|u| u.model == model && u.effort == effort)
                         {
                             u.tokens = u.tokens.saturating_add(delta);
+                            if let (Some((i, c, o)), Some(old_i), Some(old_c), Some(old_o)) = (
+                                delta_counts,
+                                u.input_tokens,
+                                u.cached_input_tokens,
+                                u.output_tokens,
+                            ) {
+                                u.input_tokens = old_i.checked_add(i);
+                                u.cached_input_tokens = old_c.checked_add(c);
+                                u.output_tokens = old_o.checked_add(o);
+                            } else {
+                                u.input_tokens = None;
+                                u.cached_input_tokens = None;
+                                u.output_tokens = None;
+                            }
+                            u.estimated_credits = estimate_credits(
+                                &u.model,
+                                u.input_tokens,
+                                u.cached_input_tokens,
+                                u.output_tokens,
+                            );
                         } else {
                             s.usage.push(Usage {
                                 model: model.clone(),
                                 effort: effort.clone(),
                                 tokens: delta,
+                                input_tokens: delta_counts.map(|v| v.0),
+                                cached_input_tokens: delta_counts.map(|v| v.1),
+                                output_tokens: delta_counts.map(|v| v.2),
+                                estimated_credits: estimate_credits(
+                                    &model,
+                                    delta_counts.map(|v| v.0),
+                                    delta_counts.map(|v| v.1),
+                                    delta_counts.map(|v| v.2),
+                                ),
                             });
                         }
                     }
@@ -150,6 +271,11 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                 }
             }
             _ => {}
+        }
+    }
+    if s.partial || !categories_complete {
+        for usage in &mut s.usage {
+            usage.estimated_credits = None;
         }
     }
     Ok((!s.id.is_empty() && !s.cwd.is_empty()).then_some(s))
@@ -169,6 +295,10 @@ pub struct Preferences {
     pub ignored: HashSet<String>,
     pub forgotten: HashSet<String>,
     pub paused: bool,
+    pub start_with_windows: bool,
+    pub keep_in_tray: bool,
+    pub notifications_enabled: bool,
+    pub auto_track_projects: bool,
     pub setup: bool,
 }
 
@@ -247,6 +377,97 @@ pub struct Snapshot {
     pub errors: usize,
     pub conflicting_sessions: usize,
     pub reparsed: usize,
+}
+
+fn utc_timestamp_key(value: &str) -> Option<String> {
+    let raw = value.strip_suffix('Z')?;
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let b = whole.as_bytes();
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || !fraction.bytes().all(|v| v.is_ascii_digit())
+        || fraction.len() > 9
+        || (raw.contains('.') && fraction.is_empty())
+    {
+        return None;
+    }
+    let parse = |range: std::ops::Range<usize>| -> Option<u32> {
+        let part = b.get(range)?;
+        if !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        std::str::from_utf8(part).ok()?.parse().ok()
+    };
+    let year = parse(0..4)?;
+    let month = parse(5..7)?;
+    let day = parse(8..10)?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if day == 0 || day > days || parse(11..13)? > 23 || parse(14..16)? > 59 || parse(17..19)? > 59 {
+        return None;
+    }
+    Some(format!("{}{:0<9}", whole, fraction))
+}
+
+fn session_titles(home: &Path) -> HashMap<String, String> {
+    let Ok(file) = fs::File::open(home.join("session_index.jsonl")) else {
+        return HashMap::new();
+    };
+    let mut reader = BufReader::new(file);
+    let mut line = Vec::new();
+    let mut titles: HashMap<String, (String, String)> = HashMap::new();
+    loop {
+        line.clear();
+        let Ok(n) = (&mut reader)
+            .take((MAX_LINE + 1) as u64)
+            .read_until(b'\n', &mut line)
+        else {
+            break;
+        };
+        if n == 0 {
+            break;
+        }
+        if line.len() > MAX_LINE {
+            if line.last() != Some(&b'\n') {
+                let _ = reader.skip_until(b'\n');
+            }
+            continue;
+        }
+        let Ok(record) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        let (Some(id), Some(title), Some(updated)) = (
+            record["id"].as_str(),
+            record["thread_name"].as_str(),
+            record["updated_at"].as_str(),
+        ) else {
+            continue;
+        };
+        let Some(key) = utc_timestamp_key(updated) else {
+            continue;
+        };
+        if id.is_empty() || title.trim().is_empty() || title.chars().any(char::is_control) {
+            continue;
+        }
+        let replace = titles.get(id).is_none_or(|(previous, _)| key >= *previous);
+        if replace {
+            titles.insert(id.to_owned(), (key, title.to_owned()));
+        }
+    }
+    titles
+        .into_iter()
+        .map(|(id, (_, title))| (id, title))
+        .collect()
 }
 
 impl Index {
@@ -363,14 +584,26 @@ impl Index {
                 })
                 .or_insert(Some((path, s)));
         }
+        let titles = session_titles(codex_home);
         let mut projects: BTreeMap<String, Vec<Session>> = BTreeMap::new();
         let mut pending = std::collections::BTreeSet::new();
         for (_, s) in by_id.into_values().flatten() {
             if prefs.ignored.contains(&s.cwd) {
                 continue;
             }
-            if prefs.approved.contains(&s.cwd) {
-                projects.entry(s.cwd.clone()).or_default().push(s.clone());
+            if prefs.approved.contains(&s.cwd) || prefs.auto_track_projects {
+                let mut session = s.clone();
+                session.title = titles.get(&s.id).cloned();
+                if session.title.is_none() {
+                    if let Some(parent) = s.parent_id.as_ref().and_then(|id| titles.get(id)) {
+                        let agent = s.agent_nickname.as_deref().or(s.role.as_deref());
+                        session.title = Some(match agent {
+                            Some(name) => format!("{parent} · Subagent ({name})"),
+                            None => format!("{parent} · Subagent"),
+                        });
+                    }
+                }
+                projects.entry(s.cwd.clone()).or_default().push(session);
             } else {
                 pending.insert(s.cwd.clone());
             }

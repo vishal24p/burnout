@@ -83,6 +83,28 @@ fn approvals_and_incremental_rescans_do_not_expose_unapproved_usage() {
 }
 
 #[test]
+fn automatic_tracking_includes_new_projects_but_respects_ignored() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("automatic-tracking");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    fs::write(home.join("sessions/a.jsonl"), rollout("one", "/new", 10)).unwrap();
+    fs::write(home.join("sessions/b.jsonl"), rollout("two", "/ignored", 20)).unwrap();
+    let mut prefs = Preferences::default();
+    prefs.ignored.insert("/ignored".into());
+    let mut index = Index::default();
+    assert_eq!(index.scan(&home, &prefs).unwrap().pending, ["/new"]);
+    prefs.auto_track_projects = true;
+    let result = index.scan(&home, &prefs).unwrap();
+    assert!(result.pending.is_empty());
+    assert!(result.projects.contains_key("/new"));
+    assert!(!result.projects.contains_key("/ignored"));
+    prefs.auto_track_projects = false;
+    assert_eq!(index.scan(&home, &prefs).unwrap().pending, ["/new"]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn skips_oversized_lines_but_keeps_later_metadata() {
     let mut input = vec![b'x'; 2 * 1024 * 1024];
     input.extend_from_slice(
@@ -284,7 +306,7 @@ fn matching_duplicates_choose_one_stable_complete_session() {
         let data = Index::default().scan(&dir, &prefs).unwrap();
         assert_eq!(data.projects["/p"].len(), 1);
         assert_eq!(data.projects["/p"][0].total(), 10);
-        assert!(!data.projects["/p"][0].partial);
+        assert!(data.projects["/p"][0].partial);
     }
     fs::remove_dir_all(dir).unwrap();
 }
@@ -294,7 +316,7 @@ fn only_invalid_non_null_usage_marks_the_session_partial() {
     let initial = rollout("one", "/p", 10)
         + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}\n";
     let rate_only = parse(Cursor::new(&initial)).unwrap().unwrap();
-    assert!(!rate_only.partial);
+    assert!(rate_only.partial);
     let broken = initial
         + "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":-1}}}}\n";
     let partial = parse(Cursor::new(&broken)).unwrap().unwrap();
@@ -354,4 +376,129 @@ fn display_name_round_trips_without_changing_existing_preferences() {
     assert_eq!(restored.display_name.as_deref(), Some("விஷால் · Vishal"));
     assert!(restored.setup && restored.paused && restored.approved.contains("example"));
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn recorded_role_and_standard_credit_estimate_use_token_categories() {
+    let input = concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/p\",\"agent_role\":\"worker\"}}\n",
+        "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-6-luna\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":150,\"input_tokens\":100,\"cached_input_tokens\":40,\"output_tokens\":50}}}}\n"
+    );
+    let session = parse(Cursor::new(input)).unwrap().unwrap();
+    assert_eq!(session.role.as_deref(), Some("worker"));
+    let usage = &session.usage[0];
+    assert_eq!(usage.input_tokens, Some(100));
+    assert!((usage.estimated_credits.unwrap() - 0.000785).abs() < 1e-10);
+}
+
+#[test]
+fn later_role_matches_session_and_conflicts_are_not_guessed() {
+    let meta = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/p\"}}\n";
+    let worker =
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"agent_role\":\"worker\"}}\n";
+    let other = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"b\",\"agent_role\":\"wrong\"}}\n";
+    let conflicting =
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"agent_role\":\"reviewer\"}}\n";
+    assert_eq!(
+        parse(Cursor::new(format!("{meta}{other}{worker}")))
+            .unwrap()
+            .unwrap()
+            .role
+            .as_deref(),
+        Some("worker")
+    );
+    let session = parse(Cursor::new(format!("{meta}{worker}{conflicting}")))
+        .unwrap()
+        .unwrap();
+    assert!(session.role.is_none());
+    assert!(session.partial);
+}
+
+#[test]
+fn missing_categories_invalidate_estimates_even_after_recovery() {
+    let meta = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/p\"}}\n{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-6-luna\"}}\n";
+    let good = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":150,\"input_tokens\":100,\"cached_input_tokens\":40,\"output_tokens\":50}}}}\n";
+    let bad = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":150}}}}\n";
+    let session = parse(Cursor::new(format!("{meta}{good}{bad}{good}")))
+        .unwrap()
+        .unwrap();
+    assert!(session.partial);
+    assert!(session.usage.iter().all(|u| u.estimated_credits.is_none()));
+}
+
+#[test]
+fn decreasing_counter_invalidates_earlier_credit_estimate() {
+    let input = concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/p\"}}\n",
+        "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-6-luna\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":150,\"input_tokens\":100,\"cached_input_tokens\":40,\"output_tokens\":50}}}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"total_tokens\":50,\"input_tokens\":30,\"cached_input_tokens\":10,\"output_tokens\":20}}}}\n"
+    );
+    let session = parse(Cursor::new(input)).unwrap().unwrap();
+    assert!(session.partial);
+    assert!(session.usage.iter().all(|u| u.estimated_credits.is_none()));
+}
+
+#[test]
+fn current_standard_model_rates_are_supported_without_guessing_aliases() {
+    for (model, rate) in [
+        ("gpt-6.3-astra", 200.0),
+        ("gpt-6.2-astra", 200.0),
+        ("gpt-6-astra", 250.0),
+        ("gpt-5.6-sol", 125.0),
+        ("gpt-5.6-terra", 50.0),
+        ("gpt-5.6-luna", 5.0),
+    ] {
+        let input = format!(
+            "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"a\",\"cwd\":\"/p\"}}}}\n{{\"type\":\"turn_context\",\"payload\":{{\"model\":\"{model}\"}}}}\n{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"total_token_usage\":{{\"total_tokens\":1000000,\"input_tokens\":1000000,\"cached_input_tokens\":0,\"output_tokens\":0}}}}}}}}\n"
+        );
+        let session = parse(Cursor::new(input)).unwrap().unwrap();
+        assert_eq!(session.usage[0].estimated_credits, Some(rate));
+    }
+}
+
+#[test]
+fn session_titles_refresh_without_reparsing_rollouts() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("session-titles");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    fs::write(home.join("sessions/a.jsonl"), rollout("one", "/p", 1)).unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    let mut index = Index::default();
+    fs::write(home.join("session_index.jsonl"), concat!(
+        "{\"id\":\"one\",\"thread_name\":\"New title\",\"updated_at\":\"2026-12-18T10:00:00.2Z\"}\n",
+        "{\"id\":\"one\",\"thread_name\":\"Old title\",\"updated_at\":\"2026-12-18T10:00:00Z\"}\n",
+        "{\"id\":\"one\",\"thread_name\":\"Bad date\",\"updated_at\":\"9999-99-99T99:99:99Z\"}\n",
+        "{\"id\":\"one\",\"thread_name\":\"Tie winner\",\"updated_at\":\"2026-12-18T10:00:00.200Z\"}\n",
+        "invalid\n"
+    )).unwrap();
+    let first = index.scan(&home, &prefs).unwrap();
+    assert_eq!(first.projects["/p"][0].title.as_deref(), Some("Tie winner"));
+    fs::write(
+        home.join("session_index.jsonl"),
+        "{\"id\":\"one\",\"thread_name\":\"Renamed\",\"updated_at\":\"2026-12-18T10:01:00Z\"}\n",
+    )
+    .unwrap();
+    let second = index.scan(&home, &prefs).unwrap();
+    assert_eq!(second.reparsed, 0);
+    assert_eq!(second.projects["/p"][0].title.as_deref(), Some("Renamed"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn subagent_uses_indexed_parent_title_without_guessing() {
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("parent-title");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    fs::write(home.join("sessions/a.jsonl"), "{\"type\":\"session_meta\",\"payload\":{\"id\":\"child\",\"cwd\":\"/p\",\"parent_thread_id\":\"parent\",\"agent_nickname\":\"Scout\"}}\n").unwrap();
+    fs::write(home.join("session_index.jsonl"), "{\"id\":\"parent\",\"thread_name\":\"Named task\",\"updated_at\":\"2026-12-18T10:00:00Z\"}\n").unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    let result = Index::default().scan(&home, &prefs).unwrap();
+    assert_eq!(result.projects["/p"][0].title.as_deref(), Some("Named task · Subagent (Scout)"));
+    fs::remove_dir_all(home).unwrap();
 }
