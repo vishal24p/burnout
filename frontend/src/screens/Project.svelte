@@ -29,7 +29,6 @@
   let start = $state(burnout.boundary("2026-11-24", 6));
   let end = $state(burnout.boundary("2026-11-30", 0));
   let selected = $state<string | null>(null);
-  let subagentsOpen = $state(false);
   let unavailable = $state(false);
   let loading = $state(true);
   let error = $state(false);
@@ -51,7 +50,6 @@
 
   function select(id: string | null) {
     selected = id;
-    subagentsOpen = false;
   }
 
   const [scopeTokens, scopeCredits] = $derived(totals(rows));
@@ -308,16 +306,6 @@
             {#if selectedFamily?.parentUnverified}
               <p class="meta">Parent thread not available in this project and period.</p>
             {/if}
-            {#if selectedFamily?.children.length}
-              <details class="session-subagents" bind:open={subagentsOpen}>
-                <summary>{selectedFamily.children.length} linked {selectedFamily.children.length === 1 ? "subagent" : "subagents"}</summary>
-                <ul>
-                  {#each selectedFamily.children as child (child.id)}
-                    <li><span>{child.n}</span><span class="meta">{child.role || "Role not recorded"}</span></li>
-                  {/each}
-                </ul>
-              </details>
-            {/if}
             {#if scoped.some(s => s.state === "Partial telemetry")}
               <p class="meta">Incomplete usage. Totals include only recorded usage that can be attributed.</p>
             {/if}
@@ -329,10 +317,3 @@
   </div>
   {/if}
 </main>
-
-<style>
-  .session-subagents { margin: 8px 0; color: var(--secondary); font-size: 13px; }
-  .session-subagents summary { cursor: pointer; width: fit-content; }
-  .session-subagents ul { list-style: none; padding: 0; margin: 6px 0 0; }
-  .session-subagents li { display: flex; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; padding: 4px 0; overflow-wrap: anywhere; }
-</style>

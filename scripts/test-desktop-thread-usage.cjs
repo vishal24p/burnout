@@ -78,10 +78,9 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.match(rootModels, /main-model·/);
     assert.match(rootModels, /main-model-later·/);
     assert.doesNotMatch(rootModels, /builder-model/);
-    const children = detail.locator(".session-subagents");
-    await children.locator("summary").click();
+    assert.equal(await detail.locator(".session-subagents").count(), 0, "subagent names must not be rendered");
     for (const title of ["Builder session", "Reviewer session", "Partial session", "Root-linked session"])
-      assert.equal(await children.getByText(title, { exact: true }).count(), 1);
+      assert.equal(await detail.getByText(title, { exact: true }).count(), 0);
     await detail.getByRole("button", { name: "By model" }).click();
     for (const model of ["main-model", "builder-model", "review-model", "unknown-model"])
       await detail.locator(".usage-groups").getByText(model, { exact: true }).waitFor({ timeout: 5000 });
