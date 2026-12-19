@@ -9,7 +9,6 @@ import {
 } from "./live-states.js";
 import { el, daysAgo, basename } from "./dom.js";
 import { projectRows } from "./usage-data.js";
-import { showAccountLimits } from "./account-limits.js";
 import { createProfile } from "./profile.js";
 import { wireNotifications } from "./notifications.js";
 import { wireWindowControls } from "./window-controls.js";
@@ -164,16 +163,6 @@ export function initializeDesktop(screens, page, livePages) {
       if (demo.view === "Overview") {
         // The reference includes illustrative allowance and prices. Never present them as live.
         const mo = new MutationObserver(() => {
-          const account = [...document.querySelectorAll("h2")].find((n) =>
-            ["Account allowance", "Usage limits"].includes(
-              n.textContent.trim(),
-            ),
-          );
-          if (account && !account.parentElement.dataset.liveQuota) {
-            const panel = account.parentElement;
-            panel.dataset.liveQuota = "true";
-            showAccountLimits(panel, account, invoke);
-          }
           const trend = document.getElementById("trend-title");
           if (trend && trend.textContent !== "Usage over time")
             trend.textContent = "Usage over time";

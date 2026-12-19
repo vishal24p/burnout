@@ -1,3 +1,5 @@
+import { mount } from "svelte";
+import UsageLimits from "../components/UsageLimits.svelte";
 import { link, notice } from "../controls/live-states.js";
 
 export default function init() {
@@ -213,37 +215,11 @@ export default function init() {
         )
         .join("") +
       "</div>";
-    function quotaGauge(label, remaining, reset) {
-      const value = Math.max(0, Math.min(100, Number(remaining)));
-      const state = value <= 5 ? "critical" : value <= 20 ? "low" : "normal";
-      const status =
-        state === "critical" ? "Critical" : state === "low" ? "Low" : "";
-      return (
-        '<div class="quota-window" data-quota-state="' +
-        state +
-        '"><div class="quota-heading">' +
-        esc(label) +
-        '</div><div class="quota-value"><strong class="mono">' +
-        value +
-        '%</strong><span>left</span></div><div class="quota-meter" role="meter" aria-label="' +
-        esc(label) +
-        ' allowance remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
-        value +
-        '" aria-valuetext="' +
-        value +
-        "% remaining" +
-        (status ? ", " + status.toLowerCase() : "") +
-        '"><span style="height:' +
-        value +
-        '%"></span></div><div class="quota-meta"><span>' +
-        esc(reset) +
-        "</span></div></div>"
-      );
-    }
     function overview() {
       const ss = sessions(),
         [t, c] = sum(allrows(ss)),
         active = ss.filter((s) => s.state === "Running").length;
+      const usageLimits = $("#usage-limits");
       $("#content").innerHTML =
         metrics([
           ["Recorded tokens", tok(t), "All approved projects"],
@@ -259,7 +235,15 @@ export default function init() {
             "With activity",
           ],
         ]) +
-        '<div class="columns"><section class="panel trend-panel" aria-labelledby="trend-title"><div class="row"><h2 id="trend-title">Usage over time</h2><span class="chart-unit" id="chart-period"></span></div><div id="plot"></div><p class="section-note">Estimates use local rates, not actual quota deductions.</p></section><section class="panel quota-panel" aria-label="Usage limits"><h2>Usage limits</h2></section></div>';
+        '<div class="columns"><section class="panel trend-panel" aria-labelledby="trend-title"><div class="row"><h2 id="trend-title">Usage over time</h2><span class="chart-unit" id="chart-period"></span></div><div id="plot"></div><p class="section-note">Estimates use local rates, not actual quota deductions.</p></section><div id="usage-limits" style="display:grid;min-width:0"></div></div>';
+      const target = $("#usage-limits");
+      if (usageLimits) target.replaceWith(usageLimits);
+      else {
+        mount(UsageLimits, {
+          target,
+          props: { fetchLimits: () => window.__TAURI_INTERNALS__.invoke("account_limits") },
+        });
+      }
       if (!ss.length) {
         $("#plot").append(
           notice(
