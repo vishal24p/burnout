@@ -33,14 +33,6 @@ export default defineConfig({
         }
         cpSync("../ui/assets", resolve(out, "assets"), { recursive: true });
         cpSync("../ui/fonts", resolve(out, "fonts"), { recursive: true });
-        const logo = readFileSync("../ui/assets/burnout-logo.svg", "utf8");
-        writeFileSync(
-          resolve(out, "assets/burnout-logo-light.svg"),
-          logo
-            .replace(/<metadata>.*?<\/metadata>/gs, "")
-            .replace('fill="url(#bg)"', 'fill="#f2e6e1"')
-            .replace('fill="url(#glow)"', 'fill="url(#glow)" opacity=".35"'),
-        );
       },
     },
   ],

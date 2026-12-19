@@ -24,6 +24,8 @@ const property = (key) => sessionStorage.getItem(key);
       page.on("pageerror", (error) => errors.push(error.message));
       await page.addInitScript(
         ({ route, project, pending, id }) => {
+          if (route === "02")
+            localStorage.setItem("burnout.sidebarCollapsed", "true");
           const fail = new Set(["15", "17", "18", "19", "27"]);
           let samples = 0;
           let limits = 0;
@@ -70,7 +72,11 @@ const property = (key) => sessionStorage.getItem(key);
                 !sessionStorage.getItem("allow-refresh")
               )
                 throw Error("fixture refresh failure");
-              if (["11", "12", "13", "14", "32"].includes(route))
+              if (["02", "12"].includes(route))
+                await new Promise((resolve) =>
+                  window.addEventListener("fixture-snapshot-ready", resolve, { once: true }),
+                );
+              else if (["11", "13", "14", "32"].includes(route))
                 await new Promise((resolve) => setTimeout(resolve, 250));
               const stopped =
                 sessionStorage.getItem("last-op") === "stop-project";
@@ -138,7 +144,24 @@ const property = (key) => sessionStorage.getItem(key);
         await page.locator("html").getAttribute("data-design-state"),
         state,
       );
-      if (["11", "12", "13", "14", "32"].includes(route)) {
+      if (["02", "12"].includes(route)) {
+        const loading = page.locator(".projects-skeleton");
+        await loading.waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(await loading.locator(".state-row[aria-hidden=true]").count(), 9);
+        assert.equal(await page.locator("main").getAttribute("aria-busy"), "true");
+        assert.equal(await page.locator('#burnout-navigation img[alt="Burnout logo"]').count(), 0);
+        assert.equal(await page.getByRole("link", { name: "Overview" }).isVisible(), true);
+        const [loaderBox, sidebarBox] = await Promise.all([
+          loading.boundingBox(),
+          page.locator("#burnout-navigation").boundingBox(),
+        ]);
+        assert.ok(loaderBox.x >= sidebarBox.x + sidebarBox.width, "loading stays inside Projects");
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("fixture-snapshot-ready")),
+        );
+        await loading.waitFor({ state: "detached" });
+        assert.equal(await page.locator("main").getAttribute("aria-busy"), null);
+      } else if (["11", "13", "14", "32"].includes(route)) {
         await page.locator(".live-loader").waitFor({ state: "visible" });
         await page.locator(".live-loader").waitFor({ state: "detached" });
       }

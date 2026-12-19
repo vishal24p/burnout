@@ -7,17 +7,6 @@
   aria-label="Sidebar"
   style="width:216px;flex:none;background:var(--material);backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:16px;padding:24px 12px 20px;display:flex;flex-direction:column"
 >
-  <div
-    style="display:flex;align-items:center;padding:0 12px;margin-bottom:32px"
-  >
-    <img
-      src="../assets/burnout-logo.svg"
-      alt="Burnout logo"
-      width="36"
-      height="36"
-      style="display:block;flex:none"
-    />
-  </div>
   <div class="meta" style="padding:0 12px 8px">Workspace</div>
   <nav style="display:flex;flex-direction:column;gap:4px">
     <a

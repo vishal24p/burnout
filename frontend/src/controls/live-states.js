@@ -46,9 +46,11 @@ export function showLoading(page, state) {
   const [heading, , loading] = topics[page];
   const text =
     page === "01" && state !== "initialScan" ? "Loading usage…" : loading;
-  const node = notice(heading, text);
+  const template = main.querySelector("template[data-loading-view]");
+  const node =
+    template?.content.firstElementChild?.cloneNode(true) ?? notice(heading, text);
   node.classList.add("live-loader");
-  node.setAttribute("role", "status");
+  if (!template) node.setAttribute("role", "status");
   main.prepend(node);
   main.setAttribute("aria-busy", "true");
   document.documentElement.classList.add("live-loading");

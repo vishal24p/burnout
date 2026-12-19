@@ -351,22 +351,6 @@ export function initializeDesktop(screens, page, state, livePages) {
     }
     const theme = document.querySelector(".sidebar-theme-wrap");
     if (theme) document.querySelector(".burnout-theme")?.append(theme);
-    const logo = document.querySelector(
-      '#burnout-navigation img[alt="Burnout logo"]',
-    );
-    if (logo) {
-      const sync = () => {
-        logo.src =
-          root.dataset.theme === "light"
-            ? "../assets/burnout-logo-light.svg"
-            : "../assets/burnout-logo.svg";
-      };
-      sync();
-      new MutationObserver(sync).observe(root, {
-        attributes: true,
-        attributeFilter: ["data-theme"],
-      });
-    }
     if (live) {
       wireProfile();
       wireNotifications(invoke);
