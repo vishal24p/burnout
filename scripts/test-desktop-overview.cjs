@@ -46,6 +46,17 @@ const assert = require("node:assert/strict");
     assert.equal(await tooltip.getByText("Est. credits").isVisible(), false);
     await page.keyboard.press("Escape");
     await page.getByRole("tooltip").filter({ hasText: "Recorded tokens" }).waitFor({ state: "hidden" });
+    await page.locator("#date-trigger").click();
+    await page.getByRole("button", { name: "2026-12-18", exact: true }).click();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await page.getByRole("heading", { name: "No usage in this date range" }).waitFor({ timeout: 5000 });
+    assert.equal(await page.locator("#plot .no-usage svg.illustration").count(), 1, "show the supplied Overview empty-state illustration");
+    assert.equal(await page.locator("#chart-period").textContent().then(text => text.trim()), "Dec 18, 2026");
+    assert.equal(await page.getByRole("link", { name: "Open Projects" }).getAttribute("href"), "?screen=02");
+    await page.locator("#date-trigger").click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await page.getByRole("button", { name: "Apply" }).click();
+    assert.equal(await page.locator(".inspect-day").count(), 1);
     assert.deepEqual(await page.evaluate(() => window.imperativeOverviewWrites), []);
     console.log("Overview renders real snapshot and date/chart interactions without legacy innerHTML.");
   } finally { await browser.close(); }
