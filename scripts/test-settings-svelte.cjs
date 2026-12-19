@@ -59,7 +59,16 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await startup.getAttribute("aria-checked"), "true");
 
     await button("Pause monitoring").click();
-    await page.waitForURL(base + "23");
+    await button("Resume monitoring").waitFor();
+    assert.equal(page.url(), base + "06", "pause must not leave the canonical Settings page");
+
+    await page.goto(base + "02");
+    await button("Account").click();
+    const account = page.locator("#burnout-account");
+    await account.getByRole("link", { name: "Settings", exact: true }).click();
+    await button("Resume monitoring").waitFor();
+    assert.equal(page.url(), base + "06", "Account Settings must open canonical Settings even while paused");
+    await text("v0.1.18").waitFor();
     await button("Resume monitoring").click();
     await page.waitForURL(base + "06");
 

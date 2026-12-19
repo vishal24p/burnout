@@ -196,10 +196,6 @@ export function initializeDesktop(page, livePages) {
         route("06");
         return;
       }
-      if (page === "06" && data.paused) {
-        route("23");
-        return;
-      }
       settingsState.set({ data, mutate, route });
       hideLoading();
     }

@@ -43,7 +43,7 @@
     <div class="filters">
       {#if isPaused}<span class="meta" role="status">Monitoring paused</span>{/if}
       <button type="button" class="control" disabled={!$settingsState || busy.has(monitoringAction)}
-        onclick={() => runAction(monitoringAction, () => $settingsState?.route(isPaused ? "06" : "23"))}>
+        onclick={() => runAction(monitoringAction, () => $settingsState?.route("06"))}>
         {isPaused ? "Resume monitoring" : "Pause monitoring"}
       </button>
       {#if errors[monitoringAction]}<p class="meta live-error action-error" role="alert">{errors[monitoringAction]}</p>{/if}
