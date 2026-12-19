@@ -26,8 +26,10 @@ const property = (key) => sessionStorage.getItem(key);
         ({ route, project, pending, id }) => {
           if (route === "02")
             localStorage.setItem("burnout.sidebarCollapsed", "true");
+          if (route === "13") localStorage.setItem("burnout.theme.v1", "Light");
           const fail = new Set(["15", "17", "18", "19", "27"]);
           let samples = 0;
+          let holdFirstSnapshot = ["01", "02", "03", "06", "11", "12", "13", "14", "21", "25", "26", "32"].includes(route);
           let limits = 0;
           window.__TAURI_INTERNALS__ = {
             invoke: async (name, args) => {
@@ -72,12 +74,12 @@ const property = (key) => sessionStorage.getItem(key);
                 !sessionStorage.getItem("allow-refresh")
               )
                 throw Error("fixture refresh failure");
-              if (["02", "12"].includes(route))
+              if (holdFirstSnapshot) {
+                holdFirstSnapshot = false;
                 await new Promise((resolve) =>
                   window.addEventListener("fixture-snapshot-ready", resolve, { once: true }),
                 );
-              else if (["11", "13", "14", "32"].includes(route))
-                await new Promise((resolve) => setTimeout(resolve, 250));
+              }
               const stopped =
                 sessionStorage.getItem("last-op") === "stop-project";
               const timestamp = new Date(
@@ -161,9 +163,24 @@ const property = (key) => sessionStorage.getItem(key);
         );
         await loading.waitFor({ state: "detached" });
         assert.equal(await page.locator("main").getAttribute("aria-busy"), null);
-      } else if (["11", "13", "14", "32"].includes(route)) {
-        await page.locator(".live-loader").waitFor({ state: "visible" });
-        await page.locator(".live-loader").waitFor({ state: "detached" });
+      } else if (["01", "03", "06", "11", "13", "14", "21", "25", "26", "32"].includes(route)) {
+        const skeleton = page.locator("main .live-loader.loading-skeleton");
+        await skeleton.waitFor({ state: "visible", timeout: 5000 });
+        assert.equal(await page.locator("main").getAttribute("aria-busy"), "true");
+        const box = await skeleton.boundingBox();
+        const main = await page.locator("main").boundingBox();
+        assert.ok(box.x >= main.x && box.x + box.width <= main.x + main.width + 1);
+        if (route === "32") {
+          assert.equal(await skeleton.locator("progress:not([value])").count(), 1);
+          assert.equal(await skeleton.getByText(/files read/).count(), 0);
+        } else {
+          assert.ok(await skeleton.locator(".sk").count() > 0);
+        }
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("fixture-snapshot-ready")),
+        );
+        await skeleton.waitFor({ state: "detached" });
+        assert.equal(await page.locator("main").getAttribute("aria-busy"), null);
       }
       const lines = {
         15: "Couldn't load usage",

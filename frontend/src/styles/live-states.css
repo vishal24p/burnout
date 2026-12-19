@@ -1,9 +1,7 @@
 .live-state { display: grid; gap: 10px; align-content: center; justify-items: start; min-height: 120px; }
 .live-state .live-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .live-notice { margin-block: 0 14px; }
-.live-loading main > :not(.live-loader) { visibility: hidden; }
-.live-loader { position: absolute; inset: 85px 24px auto; }
-.live-loader[hidden] { display: none; }
+.live-loading main[aria-busy="true"] > :not(.live-loader) { display: none; }
 .live-status { color: var(--muted); margin: 8px 0; }
 .live-permissions .permission-row { display:grid; grid-template-columns:minmax(120px,1fr) minmax(90px,auto) auto; gap:12px; align-items:center; padding:12px 0; overflow-wrap:anywhere; }
 .live-permissions .permission-row + .permission-row { border-top:1px solid var(--line); }

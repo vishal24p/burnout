@@ -207,15 +207,11 @@
 
 <style>
   .projects-skeleton {
-    position: static;
     display: grid;
     gap: 24px;
     overflow: auto;
     min-width: 0;
     padding-bottom: 4px;
-  }
-  main:has(> :global(.projects-skeleton.live-loader)) > :global(:not(.live-loader)) {
-    display: none;
   }
   .projects-skeleton header {
     display: flex;

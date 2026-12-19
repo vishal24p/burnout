@@ -14,7 +14,7 @@ import { createProfile } from "./profile.js";
 import { wireNotifications } from "./notifications.js";
 import { wireWindowControls } from "./window-controls.js";
 
-export function initializeDesktop(screens, page, state, livePages) {
+export function initializeDesktop(screens, page, livePages) {
   "use strict";
   const invoke = window.__TAURI_INTERNALS__?.invoke;
   const params = new URLSearchParams(location.search);
@@ -125,7 +125,7 @@ export function initializeDesktop(screens, page, state, livePages) {
     },
     async setup(demo) {
       if (!live) return demo;
-      showLoading(page, state);
+      showLoading();
       let data;
       try {
         data = await get();
@@ -460,6 +460,7 @@ export function initializeDesktop(screens, page, state, livePages) {
   document.addEventListener("burnout:ready", async () => {
     if (!live) return;
     if (page === "21") {
+      showLoading();
       try {
         const data = await get();
         if (data.setup) {
@@ -476,6 +477,8 @@ export function initializeDesktop(screens, page, state, livePages) {
             : "No readable session directory found.";
       } catch {
         fail();
+      } finally {
+        hideLoading();
       }
       return;
     }
@@ -486,7 +489,7 @@ export function initializeDesktop(screens, page, state, livePages) {
           review: approval,
           refresh,
         });
-      showLoading(page, state);
+      showLoading();
       try {
         await refresh();
         hideLoading();
@@ -527,15 +530,18 @@ export function initializeDesktop(screens, page, state, livePages) {
         invoke("quit_burnout").catch(() => {
           label.textContent = "Could not quit Burnout.";
         });
+      showLoading();
       try {
         await refresh();
       } catch {
         showFailure(page);
+      } finally {
+        hideLoading();
       }
       return;
     }
     if (["06", "22", "23", "24", "40", "41"].includes(page)) {
-      showLoading("06", state);
+      showLoading();
       const s = await get().catch(() => showFailure("06"));
       if (!s) return;
       hideLoading();

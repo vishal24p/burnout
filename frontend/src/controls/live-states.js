@@ -1,20 +1,18 @@
 import { basename, el } from "./dom.js";
 
 const topics = {
-  "01": ["Overview", "Couldn't load usage", "Reading local sessions…"],
-  "02": ["Projects", "Couldn't load projects", "Loading projects…"],
-  "03": ["Project", "Couldn't load project", "Loading sessions and usage…"],
-  "06": ["Settings", "Couldn't load settings", "Loading settings…"],
-  21: ["Burnout", "Burnout couldn't start", "Checking the local data source…"],
+  "01": ["Overview", "Couldn't load usage"],
+  "02": ["Projects", "Couldn't load projects"],
+  "03": ["Project", "Couldn't load project"],
+  "06": ["Settings", "Couldn't load settings"],
+  21: ["Burnout", "Burnout couldn't start"],
   25: [
     "Projects",
     "Couldn't load permissions",
-    "Loading monitoring permissions…",
   ],
   26: [
     "System tray",
     "Couldn't load monitoring settings",
-    "Loading monitoring status…",
   ],
 };
 
@@ -40,17 +38,15 @@ export function notice(title, detail, actions = []) {
   return node;
 }
 
-export function showLoading(page, state) {
+export function showLoading() {
   const main = document.querySelector("main");
-  if (!main || !topics[page]) return;
-  const [heading, , loading] = topics[page];
-  const text =
-    page === "01" && state !== "initialScan" ? "Loading usage…" : loading;
-  const template = main.querySelector("template[data-loading-view]");
-  const node =
-    template?.content.firstElementChild?.cloneNode(true) ?? notice(heading, text);
+  if (!main || main.querySelector(".live-loader")) return;
+  const template =
+    main.querySelector("template[data-loading-view]") ??
+    document.querySelector("#burnout-loading-view");
+  const node = template?.content.firstElementChild?.cloneNode(true);
+  if (!node) return;
   node.classList.add("live-loader");
-  if (!template) node.setAttribute("role", "status");
   main.prepend(node);
   main.setAttribute("aria-busy", "true");
   document.documentElement.classList.add("live-loading");

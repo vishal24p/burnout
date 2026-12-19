@@ -28,7 +28,7 @@ async function start(route: keyof typeof designStates) {
     sessionStorage.removeItem("burnout.historyResult");
   }
   const { view, state } = designStates[route];
-  initializeDesktop(actions, view, state, Object.keys(designStates));
+  initializeDesktop(actions, view, Object.keys(designStates));
   const screen = await screens[view as keyof typeof screens]();
   document.documentElement.dataset.designState = state;
   mount(App, {
@@ -37,6 +37,8 @@ async function start(route: keyof typeof designStates) {
       View: screen.default,
       active: screen.active,
       approval: screen.approval,
+      view,
+      state,
     },
   });
   if (!("__TAURI_INTERNALS__" in window)) {
