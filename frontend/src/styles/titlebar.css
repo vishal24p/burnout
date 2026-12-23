@@ -77,6 +77,9 @@ html.burnout-native, html.burnout-native body {
   letter-spacing: 0;
   white-space: nowrap;
 }
+.burnout-native.burnout-collapsed #burnout-navigation .sidebar-projects > span {
+  display: none;
+}
 .burnout-caption { flex: 1; min-width: 0; }
 .burnout-native .burnout-titlebar { z-index: 30; }
 .burnout-native .burnout-theme {

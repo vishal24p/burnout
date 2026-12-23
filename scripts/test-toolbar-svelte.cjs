@@ -42,17 +42,20 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await page.locator(".burnout-refresh-tip").waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     const rail = page.locator("#burnout-navigation");
-    for (const name of ["Overview", "Projects"]) {
-      const item = rail.getByRole("link", { name, exact: true });
-      await item.hover();
-      const text = item.locator("span");
-      await text.waitFor();
-      const [label, nav] = await Promise.all([text.boundingBox(), rail.boundingBox()]);
-      assert.ok(label.x >= nav.x && label.x + label.width <= nav.x + nav.width,
-        name + " label must stay in the sidebar");
-      assert.equal(await item.evaluate(node => getComputedStyle(node, "::after").content), "none");
-    }
+    const overview = rail.getByRole("link", { name: "Overview", exact: true });
+    const projects = rail.getByRole("link", { name: "Projects", exact: true });
+    await overview.locator("span").waitFor();
+    const [label, nav] = await Promise.all([overview.locator("span").boundingBox(), rail.boundingBox()]);
+    assert.ok(label.x >= nav.x && label.x + label.width <= nav.x + nav.width,
+      "Overview label must stay in the sidebar");
+    await projects.hover();
+    await projects.locator("svg").waitFor();
+    assert.equal(await projects.locator("span").isVisible(), false,
+      "Collapsed Projects must display the icon without its label");
+    assert.equal(await projects.evaluate(node => getComputedStyle(node, "::after").content), "none");
+    assert.equal(await projects.getAttribute("href"), "?screen=02");
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+    await projects.getByText("Projects", { exact: true }).waitFor();
     const account = page.getByRole("button", { name: "Account", exact: true });
     await account.click();
     await page.locator("#burnout-account .burnout-account-name").getByText("Initial Name", { exact: true }).waitFor();
