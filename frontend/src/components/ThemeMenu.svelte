@@ -73,7 +73,7 @@
   }}>
     <button type="button" class="sidebar-theme nav" id="sidebar-theme-trigger"
       aria-haspopup="menu" aria-expanded={open} aria-controls="sidebar-theme-menu"
-      aria-label={"Theme: " + choice} bind:this={trigger} onclick={() => open ? hide() : show()}
+      aria-label={"Theme: " + choice} data-tooltip={"Theme: " + choice} bind:this={trigger} onclick={() => open ? hide() : show()}
       onkeydown={triggerKey}
     >
       <span class="sidebar-theme-icon">

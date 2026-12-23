@@ -14,6 +14,7 @@
       class:nav={true}
       class:on={active === "Overview"}
       aria-label="Overview"
+      data-tooltip="Overview"
     >
       <svg
         width="20"
@@ -34,6 +35,7 @@
       class:nav={true}
       class:on={active === "Projects"}
       aria-label="Projects"
+      data-tooltip="Projects"
     >
       <svg
         width="20"
@@ -58,6 +60,7 @@
       class:on={active === "Settings"}
       aria-current={active === "Settings" ? "page" : undefined}
       aria-label="Settings"
+      data-tooltip="Settings"
     >
       <svg
         width="20"

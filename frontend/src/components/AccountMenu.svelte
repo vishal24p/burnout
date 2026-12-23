@@ -70,7 +70,7 @@
   class="burnout-account-button"
   popovertarget="burnout-account"
   aria-label="Account"
-  aria-describedby="burnout-account-tooltip"
+  data-tooltip={$displayName || "Account"}
 >
   <svg
     width="20"
@@ -85,7 +85,7 @@
   >
     <use href="./assets/lucide.svg#circle-user-round" />
   </svg>
-</button><span id="burnout-account-tooltip" role="tooltip">{$displayName || "Account"}</span>
+</button>
 <section id="burnout-account" popover aria-label="Account" bind:this={account} onbeforetoggle={toggle}>
   {#if editing}
     <form class="burnout-name-form" onsubmit={submit} aria-busy={saving} novalidate>

@@ -34,17 +34,34 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     });
     await page.goto(base);
     await page.getByRole("heading", { name: "Monitoring", exact: true }).waitFor();
-    const refresh = page.getByRole("button", { name: "Refresh page", exact: true });
-    assert.equal(await refresh.getAttribute("title"), null, "no operating-system Refresh tooltip");
-    await refresh.hover();
-    await page.locator(".burnout-refresh-tip").waitFor({ timeout: 2000 });
+    const readTip = node => {
+      const style = getComputedStyle(node, "::after");
+      return style.display === "none" || style.content === "none" ? "" : style.content.split('"')[1];
+    };
+    const button = name => page.getByRole("button", { name, exact: true });
+    for (const [name, tip] of [
+      ["Collapse sidebar", "Collapse sidebar"], ["Account", "Initial Name"],
+      ["Refresh page", "Refresh page"], ["RAM usage", "RAM usage"],
+      ["Theme: Dark", "Theme: Dark"], ["Notifications", "Notifications"],
+      ["Minimize", "Minimize"], ["Maximize", "Maximize"], ["Close", "Close"],
+    ]) {
+      const item = button(name);
+      await item.hover();
+      assert.equal(await item.evaluate(readTip), tip, name + " must show an in-app tooltip");
+      assert.equal(await item.getAttribute("title"), null, "no duplicate native tooltip");
+    }
     await page.mouse.move(500, 400);
-    await page.locator(".burnout-refresh-tip").waitFor({ state: "hidden" });
+    assert.equal(await button("Close").evaluate(readTip), "");
+    await page.keyboard.press("Tab");
+    await button("Refresh page").focus();
+    assert.equal(await button("Refresh page").evaluate(readTip), "Refresh page");
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     const rail = page.locator("#burnout-navigation");
     const overview = rail.getByRole("link", { name: "Overview", exact: true });
     const projects = rail.getByRole("link", { name: "Projects", exact: true });
     await overview.locator("span").waitFor();
+    await overview.hover();
+    assert.equal(await overview.evaluate(readTip), "Overview");
     const [label, nav] = await Promise.all([overview.locator("span").boundingBox(), rail.boundingBox()]);
     assert.ok(label.x >= nav.x && label.x + label.width <= nav.x + nav.width,
       "Overview label must stay in the sidebar");
@@ -52,12 +69,13 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await projects.locator("svg").waitFor();
     assert.equal(await projects.locator("span").isVisible(), false,
       "Collapsed Projects must display the icon without its label");
-    assert.equal(await projects.evaluate(node => getComputedStyle(node, "::after").content), "none");
+    assert.equal(await projects.evaluate(readTip), "Projects");
     assert.equal(await projects.getAttribute("href"), "?screen=02");
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
     await projects.getByText("Projects", { exact: true }).waitFor();
     const account = page.getByRole("button", { name: "Account", exact: true });
     await account.click();
+    assert.equal(await account.evaluate(readTip), "", "hide the tip while the account menu is open");
     await page.locator("#burnout-account .burnout-account-name").getByText("Initial Name", { exact: true }).waitFor();
     const pencil = page.getByRole("button", { name: "Edit name" });
     await pencil.click();
@@ -80,7 +98,8 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await page.getByRole("button", { name: "Expand sidebar" }).getAttribute("aria-expanded"), "false");
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await page.getByRole("button", { name: "Maximize" }).click();
-    await page.getByRole("button", { name: "Restore" }).waitFor();
+    await button("Restore").hover();
+    assert.equal(await button("Restore").evaluate(readTip), "Restore");
     await page.getByRole("button", { name: "Restore" }).click();
     await page.getByRole("button", { name: "Maximize" }).waitFor();
     const theme = page.getByRole("button", { name: "Theme: Dark" });
@@ -103,7 +122,25 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await page.evaluate(() => { window.requests[1]([]); window.requests[0](["stale"]); });
     await page.getByText("You're all caught up!", { exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: "Review projects" }).count(), 0);
-    console.log("Toolbar ownership: Account cancel/save/validation, sidebar, native maximization, and stale notification guard passed.");
+    const touch = await browser.newPage({ viewport: { width: 640, height: 640 }, hasTouch: true });
+    await touch.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async () => null }; });
+    await touch.goto(base);
+    const toggle = touch.getByRole("button", { name: "Collapse sidebar", exact: true });
+    const box = await toggle.boundingBox();
+    const client = await touch.context().newCDPSession(touch);
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await touch.waitForFunction(() =>
+      document.querySelector(".burnout-sidebar-toggle")?.hasAttribute("data-tooltip-pressed"), null, { timeout: 2000 });
+    assert.equal(await toggle.evaluate(readTip), "Collapse sidebar");
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const expand = touch.getByRole("button", { name: "Expand sidebar", exact: true });
+    await expand.waitFor();
+    assert.equal(await expand.evaluate(readTip), "", "touch tooltip must not stick after tapping");
+    await touch.close();
+    console.log("Toolbar tooltips: mouse, keyboard and touch; account, sidebar, window actions and notifications passed.");
   } finally {
     await browser.close();
   }

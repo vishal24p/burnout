@@ -60,7 +60,7 @@
     aria-label={sidebarAction}
     aria-controls="burnout-navigation"
     aria-expanded={!collapsed}
-    title={sidebarAction}
+    data-tooltip={sidebarAction}
     onclick={toggleSidebar}
   >
     <svg
@@ -81,6 +81,7 @@
     type="button"
     class="burnout-refresh-button"
     aria-label="Refresh page"
+    data-tooltip="Refresh page"
     onclick={() => location.reload()}
   >
     <svg
@@ -96,7 +97,6 @@
     >
       <use href="./assets/lucide.svg#rotate-cw" />
     </svg>
-    <span class="burnout-refresh-tip" aria-hidden="true">Refresh page</span>
   </button>
   <div class="burnout-caption" data-tauri-drag-region></div>
   <RamPanel />
@@ -107,7 +107,7 @@
     class="burnout-window-action"
     data-window-action="minimize"
     aria-label="Minimize"
-    title="Minimize"
+    data-tooltip="Minimize"
     onclick={() => windowAction("minimize")}
   >
     <svg
@@ -128,7 +128,7 @@
     class="burnout-window-action"
     data-window-action="maximize"
     aria-label={maximizeAction}
-    title={maximizeAction}
+    data-tooltip={maximizeAction}
     data-maximized={maximized}
     onclick={() => windowAction("maximize")}
   >
@@ -164,7 +164,7 @@
     class="burnout-window-action"
     data-window-action="close"
     aria-label="Close"
-    title="Close"
+    data-tooltip="Close"
     onclick={() => windowAction("close")}
   >
     <svg

@@ -71,7 +71,7 @@
   type="button"
   class="ram-button"
   aria-label="RAM usage"
-  title="RAM usage"
+  data-tooltip="RAM usage"
   aria-expanded={open}
   popovertarget="burnout-ram"
 >

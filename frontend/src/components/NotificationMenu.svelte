@@ -48,7 +48,7 @@
     class="burnout-notifications-button"
     popovertarget="burnout-notifications"
     aria-label="Notifications"
-    title="Notifications"
+    data-tooltip="Notifications"
   >
     <svg
       width="20"
