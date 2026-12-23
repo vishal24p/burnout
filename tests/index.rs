@@ -842,3 +842,27 @@ fn arbitrary_custom_roles_are_recorded_without_guessing_from_nicknames_or_paths(
     assert!(conflicting.role.is_none());
     assert!(conflicting.partial);
 }
+
+#[test]
+fn known_source_types_and_recovered_roles_do_not_require_a_toml_scan() {
+    let read = |lines: &[&str]| parse(Cursor::new(lines.join("\n"))).unwrap().unwrap();
+    let main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","session_id":"root","thread_source":"user","source":"vscode"}}"#;
+    let legacy_main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","source":"cli"}}"#;
+    let child = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","thread_source":"subagent","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}},"agent_nickname":"hidden"}}"#;
+    let later = r#"{"type":"session_meta","payload":{"id":"child","agent_role":"doc_verifier"}}"#;
+    let conflict = r#"{"type":"session_meta","payload":{"id":"child","agent_role":"one","source":{"subagent":{"thread_spawn":{"agent_role":"two"}}}}}"#;
+    let no_evidence = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","agent_path":"/root/reviewer"}}"#;
+    assert_eq!(read(&[main]).role.as_deref(), Some("Main agent"));
+    assert_eq!(read(&[legacy_main]).role.as_deref(), Some("Main agent"));
+    assert_eq!(read(&[child]).role.as_deref(), Some("Subagent (role not recorded)"));
+    let recovered = read(&[child, "invalid json", later]);
+    assert!(recovered.partial);
+    assert_eq!(recovered.role.as_deref(), Some("doc_verifier"));
+    let contradictory = read(&[child, conflict, later]);
+    assert!(contradictory.partial);
+    assert!(contradictory.role.is_none());
+    assert!(read(&[no_evidence]).role.is_none());
+    let impossible = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","thread_source":"user","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}}}}"#;
+    assert!(read(&[impossible]).role.is_none());
+}
+

@@ -59,12 +59,18 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     const rail = page.locator("#burnout-navigation");
     const overview = rail.getByRole("link", { name: "Overview", exact: true });
     const projects = rail.getByRole("link", { name: "Projects", exact: true });
-    await overview.locator("span").waitFor();
+    await overview.locator("svg").waitFor();
+    assert.equal(await overview.locator("span").isVisible(), false, "Collapsed Overview is icon-only");
     await overview.hover();
     assert.equal(await overview.evaluate(readTip), "Overview");
-    const [label, nav] = await Promise.all([overview.locator("span").boundingBox(), rail.boundingBox()]);
-    assert.ok(label.x >= nav.x && label.x + label.width <= nav.x + nav.width,
-      "Overview label must stay in the sidebar");
+    const style = await overview.evaluate(node => {
+      const tip = getComputedStyle(node, "::after");
+      return [tip.backgroundColor, tip.borderRadius, tip.animationName];
+    });
+    assert.deepEqual(style, ["rgb(235, 233, 227)", "10px", "sidebar-tip-in"]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await overview.evaluate(node => getComputedStyle(node, "::after").animationName), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await projects.hover();
     await projects.locator("svg").waitFor();
     assert.equal(await projects.locator("span").isVisible(), false,
@@ -73,6 +79,7 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await projects.getAttribute("href"), "?screen=02");
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
     await projects.getByText("Projects", { exact: true }).waitFor();
+    await overview.getByText("Overview", { exact: true }).waitFor();
     const account = page.getByRole("button", { name: "Account", exact: true });
     await account.click();
     assert.equal(await account.evaluate(readTip), "", "hide the tip while the account menu is open");

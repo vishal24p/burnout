@@ -89,5 +89,5 @@
   </div>
   <div class="data-grid total-row"><span>Total</span><span>{formatTokens(totalTokens)}</span>
     <span>{formatCredits(totalCredits)}</span><span class="share">{totalCredits > 0 ? "100%" : "—"}</span></div>
-  <p class="section-note">Share of estimated credits. Unidentified roles are listed as Unknown role.</p>
+  <p class="section-note">Share of estimated credits. Roles use recorded names or verified thread types; missing identity remains Unknown role.</p>
 </div>

@@ -66,18 +66,11 @@ html.burnout-native, html.burnout-native body {
 .burnout-native.burnout-collapsed #burnout-navigation .nav {
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
-  min-height: 46px;
+  gap: 0;
+  min-height: 36px;
   padding-inline: 0;
 }
 .burnout-native.burnout-collapsed #burnout-navigation a.nav > span {
-  flex: none;
-  font-size: 9px;
-  line-height: 11px;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.burnout-native.burnout-collapsed #burnout-navigation .sidebar-projects > span {
   display: none;
 }
 .burnout-caption { flex: 1; min-width: 0; }
@@ -173,8 +166,22 @@ html.burnout-native, html.burnout-native body {
 }
 #burnout-navigation [data-tooltip]::after {
   inset-block-start: 50%;
-  inset-inline-start: calc(100% + 8px);
+  inset-inline-start: calc(100% + 5px);
   transform: translateY(-50%);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #ebe9e3;
+  color: #161616;
+  font: 13px/16px var(--sans);
+  animation: sidebar-tip-in 140ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes sidebar-tip-in {
+  from { opacity: 0; transform: translate(-4px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #burnout-navigation [data-tooltip]::after { animation: none; }
 }
 #burnout-navigation [data-tooltip]:is(:hover, :focus-visible, [data-tooltip-pressed]) { z-index: 1; }
 html:not(.burnout-collapsed) #burnout-navigation [data-tooltip]::after,
