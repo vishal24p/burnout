@@ -32,18 +32,18 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
                       { model: "main-model-later", effort: "high", tokens: 600, estimated_credits: 0.6 },
                     ],
                   },
-                  make("child", "Builder session", "root", "worker", "builder-model", 2000, 2),
-                  make("deep", "Reviewer session", "child", "reviewer", "review-model", 3000, 3),
-                  make("deep", "Reviewer session", "child", "reviewer", "review-model", 3000, 3),
-                  { ...make("fallback", "Root-linked session", "missing-middle", "reviewer", "via-session-id", 0, 0), root_id: "root" },
+                  make("child", "Builder session", "root", "security-auditor", "builder-model", 2000, 2),
+                  make("deep", "Reviewer session", "child", "doc_verifier", "review-model", 3000, 3),
+                  make("deep", "Reviewer session", "child", "doc_verifier", "review-model", 3000, 3),
+                  { ...make("fallback", "Root-linked session", "missing-middle", "doc_verifier", "via-session-id", 0, 0), root_id: "root" },
                   make("partial", "Partial session", "root", null, "unknown-model", 500, null, 0, true),
-                  make("old", "Past session", "root", "worker", "old-model", 4000, 4, 30),
-                  make("unrelated", "Unrelated session", "missing", "worker", "unrelated-model", 5000, 5),
+                  make("old", "Past session", "root", "security-auditor", "old-model", 4000, 4, 30),
+                  make("unrelated", "Unrelated session", "missing", "security-auditor", "unrelated-model", 5000, 5),
                   make("a", "Cycle A", "b", null, "cycle-a-model", 700, 0.7),
                   make("b", "Cycle B", "a", null, "cycle-b-model", 800, 0.8),
                 ],
                 "C:/Fixture/Separate": [
-                  make("other", "Separate project", "root", "worker", "cross-project-model", 9000, 9),
+                  make("other", "Separate project", "root", "security-auditor", "cross-project-model", 9000, 9),
                 ],
               },
               pending: ["C:/Fixture/Private"],
@@ -81,6 +81,8 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await detail.locator(".session-subagents").count(), 0, "subagent names must not be rendered");
     for (const title of ["Builder session", "Reviewer session", "Partial session", "Root-linked session"])
       assert.equal(await detail.getByText(title, { exact: true }).count(), 0);
+    for (const role of ["security-auditor", "doc_verifier", "Unknown role"])
+      await detail.locator(".usage-groups").getByText(role, { exact: true }).waitFor({ timeout: 5000 });
     await detail.getByRole("button", { name: "By model" }).click();
     for (const model of ["main-model", "builder-model", "review-model", "unknown-model"])
       await detail.locator(".usage-groups").getByText(model, { exact: true }).waitFor({ timeout: 5000 });
@@ -88,7 +90,7 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       assert.equal(await detail.getByText(model, { exact: true }).count(), 0);
     assert.equal(await metrics.first().textContent(), "13K", "project totals count each thread once");
     const search = sessions.getByRole("searchbox", { name: "Search sessions" });
-    await search.fill("reviewer");
+    await search.fill("doc_verifier");
     assert.equal(await sessions.getByRole("button", { name: /Main session/ }).isVisible(), true);
     assert.equal(await sessions.getByRole("button", { name: /Reviewer session/ }).count(), 0);
     await search.clear();

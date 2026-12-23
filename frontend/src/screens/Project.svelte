@@ -85,7 +85,8 @@
   }
   function matches(s: Session, items: UsageRow[], term: string) {
     return [s.n, credits(totals(items)[1]), compactDate(s) + ", " + s.t, s.state]
-      .some(value => value.toLowerCase().includes(term));
+      .some(value => value.toLowerCase().includes(term)) ||
+      items.some(row => row[0].toLowerCase().includes(term));
   }
   function applyDate(from: string, to: string) {
     start = from;

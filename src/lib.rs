@@ -195,16 +195,45 @@ fn record_lineage(session: &mut Session, payload: &Value) {
     record_root(session, payload);
 }
 
-fn recorded_role(payload: &Value) -> Option<&str> {
-    [
-        payload.get("agent_role"),
-        payload.get("agent_type"),
-        payload.pointer("/source/subagent/thread_spawn/agent_role"),
-        payload.pointer("/source/subagent/thread_spawn/agent_type"),
-    ]
-    .into_iter()
-    .flatten()
-    .find_map(lineage_id)
+fn recorded_role(payload: &Value) -> Result<Option<&str>, ()> {
+    for fields in [
+        [
+            payload.get("agent_role"),
+            payload.pointer("/source/subagent/thread_spawn/agent_role"),
+        ],
+        [
+            payload.get("agent_type"),
+            payload.pointer("/source/subagent/thread_spawn/agent_type"),
+        ],
+    ] {
+        let mut roles = fields.into_iter().flatten().filter_map(lineage_id);
+        if let Some(role) = roles.next() {
+            return if roles.any(|other| other != role) {
+                Err(())
+            } else {
+                Ok(Some(role))
+            };
+        }
+    }
+    Ok(None)
+}
+
+fn record_role(session: &mut Session, payload: &Value) {
+    match recorded_role(payload) {
+        Err(()) => {
+            session.role = None;
+            session.partial = true;
+        }
+        Ok(Some(role)) => match &session.role {
+            Some(existing) if existing != role => {
+                session.role = None;
+                session.partial = true;
+            }
+            None if !session.partial => session.role = Some(role.to_owned()),
+            _ => {}
+        },
+        Ok(None) => {}
+    }
 }
 
 pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
@@ -284,7 +313,10 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .as_str()
                     .filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control))
                     .map(str::to_owned);
-                s.role = recorded_role(&p).map(str::to_owned);
+                match recorded_role(&p) {
+                    Ok(role) => s.role = role.map(str::to_owned),
+                    Err(()) => s.partial = true,
+                }
                 s.id = p["id"].as_str().unwrap_or_default().to_owned();
                 s.cwd = p["cwd"].as_str().unwrap_or_default().to_owned();
                 s.timestamp = p["timestamp"]
@@ -296,17 +328,7 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
             Some("session_meta") if p["id"].as_str() == Some(s.id.as_str()) => {
                 record_lineage(&mut s, &p);
                 copied_fork |= lineage_id(&p["forked_from_id"]).is_some();
-                let role = recorded_role(&p);
-                if let Some(role) = role {
-                    match &s.role {
-                        Some(existing) if existing != role => {
-                            s.role = None;
-                            s.partial = true;
-                        }
-                        None if !s.partial => s.role = Some(role.to_owned()),
-                        _ => {}
-                    }
-                }
+                record_role(&mut s, &p);
             }
             Some("session_meta")
                 if s.parent_id

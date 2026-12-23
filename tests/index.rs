@@ -809,3 +809,36 @@ fn linked_duplicate_cannot_replace_own_usage_with_a_larger_inherited_counter() {
     assert_eq!(serde_json::to_value(child).unwrap()["parent_id"], "root");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn arbitrary_custom_roles_are_recorded_without_guessing_from_nicknames_or_paths() {
+    let read = |payload: serde_json::Value| {
+        let mut payload = payload;
+        payload["id"] = serde_json::json!("child");
+        payload["cwd"] = serde_json::json!("/p");
+        parse(Cursor::new(serde_json::json!({
+            "type": "session_meta",
+            "payload": payload
+        }).to_string())).unwrap().unwrap()
+    };
+    for name in ["security-auditor", "doc_verifier", "DataResearcher"] {
+        let top = read(serde_json::json!({"agent_role": name, "agent_nickname": "Not the role"}));
+        assert_eq!(top.role.as_deref(), Some(name));
+        let legacy = read(serde_json::json!({"source": {"subagent": {"thread_spawn": {
+            "agent_type": name, "parent_thread_id": "root"
+        }}}}));
+        assert_eq!(legacy.role.as_deref(), Some(name));
+        let mixed = read(serde_json::json!({"agent_type": "worker", "source": {"subagent": {"thread_spawn": {
+            "agent_role": name, "parent_thread_id": "root"
+        }}}}));
+        assert_eq!(mixed.role.as_deref(), Some(name));
+    }
+    let unknown = read(serde_json::json!({"agent_nickname": "security-auditor", "agent_path": "/root/security-auditor"}));
+    assert!(unknown.role.is_none());
+    assert!(serde_json::to_value(&unknown).unwrap().get("agent_nickname").is_none());
+    let conflicting = read(serde_json::json!({"agent_role": "security-auditor", "source": {"subagent": {"thread_spawn": {
+        "agent_role": "doc_verifier", "parent_thread_id": "root"
+    }}}}));
+    assert!(conflicting.role.is_none());
+    assert!(conflicting.partial);
+}
