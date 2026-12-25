@@ -69,7 +69,7 @@ const cases = [
       assert.equal(await page.evaluate(() => sessionStorage.getItem("name")), "Fixture User");
       assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("operations") || "[]")), fixture.ops);
       if (fixture.ops.includes("start")) {
-        await page.getByRole("button", { name: /Notifications/ }).click();
+        await page.getByRole("button", { name: /^Notifications/ }).click();
         await page.getByRole("button", { name: /Allow monitoring/ }).waitFor({ timeout: 3500 });
       }
       assert.deepEqual(errors, []);

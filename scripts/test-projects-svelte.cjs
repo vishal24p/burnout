@@ -65,7 +65,7 @@ const { chromium } = require("playwright");
     await page.evaluate(() => sessionStorage.setItem("allow-projects", "yes"));
     await failure.getByRole("button", { name: "Retry" }).click();
     await row.waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /Notifications/ }).click();
+    await page.getByRole("button", { name: /^Notifications/ }).click();
     const allow = page.getByRole("button", { name: /Allow monitoring for Pending Project/ });
     await allow.waitFor({ state: "visible" });
     await allow.click();

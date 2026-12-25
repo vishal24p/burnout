@@ -1,12 +1,20 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { basename } from "../controls/dom.js";
 
   let summary = $state("Checking notifications…");
   let details = $state("");
   let pending = $state([]);
   let busyPath = $state(null);
+  let removing = $state(new Set());
   let request = 0;
+
+  const visibleRows = 5;
+
+  function shortPath(path) {
+    if (path.length <= 52) return path;
+    return path.slice(0, 22) + "…" + path.slice(-26);
+  }
 
   function blockedMessage(data) {
     if (data.setup === false) return ["Finish setup to see notifications", "Open Settings to finish setup."];
@@ -40,6 +48,17 @@
     pending = result.pending;
   }
 
+  function setSummary() {
+    summary = pending.length === 0
+      ? "You're all caught up!"
+      : pending.length === 1
+        ? "1 project needs approval"
+        : pending.length + " projects need approval";
+    details = pending.length
+      ? "Choose which folders Burnout may monitor."
+      : "Project approvals will appear here when they need your attention.";
+  }
+
   async function load({ newState }) {
     const run = ++request;
     if (newState !== "open") return;
@@ -58,14 +77,11 @@
       return;
     }
     pending = result.pending;
-    summary = pending.length === 0
-      ? "You're all caught up!"
-      : pending.length === 1
-        ? "1 project needs approval"
-        : pending.length + " projects need approval";
-    details = pending.length
-      ? "Approve or ignore each project below."
-      : "Project approvals will appear here when they need your attention.";
+    setSummary();
+  }
+
+  function closePanel() {
+    document.getElementById("burnout-notifications")?.hidePopover();
   }
 
   async function decide(approved, path) {
@@ -74,15 +90,15 @@
     try {
       const ok = await window.burnout?.decideProject?.(approved, path);
       if (!ok) return;
-      pending = pending.filter((item) => item !== path);
-      summary = pending.length === 0
-        ? "You're all caught up!"
-        : pending.length === 1
-          ? "1 project needs approval"
-          : pending.length + " projects need approval";
-      details = pending.length
-        ? "Approve or ignore each project below."
-        : "Project approvals will appear here when they need your attention.";
+      removing = new Set(removing).add(path);
+      await tick();
+      window.setTimeout(() => {
+        pending = pending.filter((item) => item !== path);
+        const next = new Set(removing);
+        next.delete(path);
+        removing = next;
+        setSummary();
+      }, 150);
     } finally {
       busyPath = null;
     }
@@ -129,36 +145,75 @@
       <span class="burnout-notifications-badge" aria-hidden="true">{pending.length > 9 ? "9+" : pending.length}</span>
     {/if}
   </button>
-  <section id="burnout-notifications" popover aria-label="Notifications" onbeforetoggle={load}>
-    <h2>Notifications</h2>
+  <section id="burnout-notifications" class="burnout-notif-panel" popover aria-labelledby="burnout-notif-title" onbeforetoggle={load}>
+    <header class="burnout-notif-head">
+      <div class="burnout-notif-head-copy">
+        <div class="burnout-notif-title-row">
+          <h2 id="burnout-notif-title">Notifications</h2>
+          {#if pending.length}
+            <span class="burnout-notif-pill" aria-hidden="true">{pending.length}</span>
+          {/if}
+        </div>
+        {#if pending.length}
+          <p class="burnout-notif-lede">{details}</p>
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="burnout-notif-close"
+        aria-label="Dismiss"
+        onclick={closePanel}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
     {#if pending.length}
-      <ul class="burnout-notifications-list">
-        {#each pending as path (path)}
-          {@const name = basename(path)}
-          <li>
-            <div class="burnout-notifications-project">
-              <strong class="burnout-notifications-name">{name}</strong>
-              <span class="burnout-notifications-path">{path}</span>
-            </div>
-            <div class="burnout-notifications-actions">
-              <button
-                type="button"
-                class="control"
-                disabled={busyPath !== null}
-                aria-label={"Ignore monitoring for " + name}
-                onclick={() => decide(false, path)}
-              >Ignore</button>
-              <button
-                type="button"
-                class="control primary"
-                disabled={busyPath !== null}
-                aria-label={"Allow monitoring for " + name}
-                onclick={() => decide(true, path)}
-              >Allow</button>
-            </div>
-          </li>
-        {/each}
-      </ul>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div
+        class="burnout-notif-scroll"
+        class:burnout-notif-scroll-fade={pending.length > visibleRows}
+        tabindex="0"
+        role="region"
+        aria-label="Pending projects"
+      >
+        <ul class="burnout-notif-list" aria-live="polite">
+          {#each pending as path (path)}
+            {@const name = basename(path)}
+            <li class:burnout-notif-out={removing.has(path)}>
+              <div class="burnout-notif-row" title={name + "\n" + path}>
+                <div class="burnout-notif-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M3 6h7l2 2h9v12H3z" />
+                  </svg>
+                </div>
+                <div class="burnout-notif-copy">
+                  <span class="burnout-notif-name">{name}</span>
+                  <span class="burnout-notif-path">{shortPath(path)}</span>
+                </div>
+                <div class="burnout-notif-actions">
+                  <button
+                    type="button"
+                    class="burnout-notif-btn"
+                    disabled={busyPath !== null}
+                    aria-label={"Ignore monitoring for " + name}
+                    onclick={() => decide(false, path)}
+                  >Ignore</button>
+                  <button
+                    type="button"
+                    class="burnout-notif-btn burnout-notif-btn-primary"
+                    disabled={busyPath !== null}
+                    aria-label={"Allow monitoring for " + name}
+                    onclick={() => decide(true, path)}
+                  >Allow</button>
+                </div>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </div>
     {:else}
       <div class="burnout-notifications-center">
         <div class="burnout-notifications-symbol">
@@ -182,9 +237,6 @@
         </div>
       </div>
     {/if}
-    {#if pending.length}
-      <p class="burnout-notice-detail burnout-notifications-foot" aria-live="polite">{summary}</p>
-    {/if}
   </section>
 
 <style>
@@ -193,71 +245,285 @@
   }
   .burnout-notifications-badge {
     position: absolute;
-    top: 2px;
-    right: 2px;
-    min-width: 16px;
+    top: 1px;
+    right: 1px;
+    min-width: 15px;
     padding: 0 4px;
     border-radius: 999px;
     background: var(--accent, #f07354);
     color: #fff;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 16px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 15px;
     text-align: center;
     pointer-events: none;
+    box-shadow: 0 0 0 2px var(--surface, #19191b);
   }
-  #burnout-notifications {
-    gap: 12px;
-    max-height: min(70vh, 480px);
-  }
-  .burnout-notifications-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 8px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-behavior: smooth;
-    max-height: min(52vh, 360px);
-    padding-right: 4px;
-  }
-  .burnout-notifications-list li {
-    display: grid;
-    gap: 10px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raised, #232325);
-  }
-  .burnout-notifications-project {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-  }
-  .burnout-notifications-name {
-    font-size: 14px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .burnout-notifications-path {
-    font-size: 12px;
-    color: var(--secondary);
-    overflow-wrap: anywhere;
-  }
-  .burnout-notifications-actions {
+
+  :global(#burnout-notifications.burnout-notif-panel) {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    gap: 0;
+    height: auto !important;
+    max-height: min(400px, calc(100dvh - 64px)) !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    transform-origin: calc(100% - 28px) 0;
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out),
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  :global(#burnout-notifications.burnout-notif-panel:popover-open) {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+
+  @starting-style {
+    :global(#burnout-notifications.burnout-notif-panel:popover-open) {
+      opacity: 0;
+      transform: scale(0.97) translateY(-6px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(#burnout-notifications.burnout-notif-panel) {
+      transition: none;
+    }
+    .burnout-notif-out {
+      transition: none !important;
+    }
+  }
+
+  .burnout-notif-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 14px 0 16px;
+    flex: none;
+  }
+
+  .burnout-notif-head-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .burnout-notif-title-row {
+    display: flex;
+    align-items: center;
     gap: 8px;
     flex-wrap: wrap;
   }
-  .burnout-notifications-foot {
+
+  .burnout-notif-head h2 {
     margin: 0;
-    text-align: center;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
   }
-  .control.primary {
+
+  .burnout-notif-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: -4px -2px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--secondary);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .burnout-notif-close:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  .burnout-notif-close:active {
+    transform: scale(0.97);
+  }
+
+  .burnout-notif-close:focus-visible {
+    outline: 2px solid var(--accent, #f07354);
+    outline-offset: 2px;
+  }
+
+  .burnout-notif-lede {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--secondary);
+    max-width: 36ch;
+  }
+
+  .burnout-notif-pill {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--accent, #f07354) 16%, transparent);
+    color: var(--accent, #f07354);
+  }
+
+  .burnout-notif-scroll {
+    --notif-row: 50px;
+    margin: 12px 8px 14px;
+    max-height: calc(var(--notif-row) * 5 + 8px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--raised, #232325) 55%, transparent);
+  }
+
+  .burnout-notif-scroll-fade {
+    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  .burnout-notif-scroll:focus-visible {
+    outline: 2px solid var(--accent, #f07354);
+    outline-offset: 2px;
+  }
+
+  .burnout-notif-scroll::-webkit-scrollbar {
+    width: 7px;
+  }
+
+  .burnout-notif-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--secondary) 45%, transparent);
+  }
+
+  .burnout-notif-list {
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .burnout-notif-list li {
+    min-height: var(--notif-row);
+    border-radius: 10px;
+    transition:
+      opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      max-height 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .burnout-notif-out {
+    opacity: 0;
+    transform: translateX(8px);
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none;
+  }
+
+  .burnout-notif-row {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    align-items: center;
+    min-height: var(--notif-row);
+    padding: 6px 8px;
+    border-radius: 10px;
+    transition: background 120ms ease;
+    box-sizing: border-box;
+  }
+
+  .burnout-notif-row:hover {
+    background: color-mix(in srgb, var(--raised, #232325) 85%, var(--surface));
+  }
+
+  .burnout-notif-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--raised, #232325);
+    color: var(--secondary);
+  }
+
+  .burnout-notif-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    overflow: hidden;
+  }
+
+  .burnout-notif-name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .burnout-notif-path {
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .burnout-notif-actions {
+    display: flex;
+    gap: 6px;
+    flex: none;
+  }
+
+  .burnout-notif-btn {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 0;
+    background: color-mix(in srgb, var(--raised, #232325) 70%, transparent);
+    color: var(--ink);
+    font: 500 12px/1 var(--sans);
+    cursor: pointer;
+    transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background 120ms ease, border-color 120ms ease;
+  }
+
+  .burnout-notif-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .burnout-notif-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .burnout-notif-btn-primary {
     background: var(--accent, #f07354);
     border-color: transparent;
     color: #fff;
+  }
+
+  .burnout-notif-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
+
+  .burnout-notif-btn:not(.burnout-notif-btn-primary):hover:not(:disabled) {
+    background: var(--raised);
   }
 </style>

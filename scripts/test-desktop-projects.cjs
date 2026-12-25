@@ -30,8 +30,8 @@ const {chromium} = require('playwright');
       }
       if (mode === 'pending') {
         assert.equal(await page.getByRole('button', {name:'Review monitoring'}).count(), 0);
-        await page.getByRole('button', { name: 'Notifications', exact: false }).click();
-        const allow = page.getByRole('button', { name: 'Allow', exact: true });
+        await page.getByRole('button', { name: /^Notifications/ }).click();
+        const allow = page.getByRole('button', { name: /^Allow monitoring/ });
         await allow.waitFor({ timeout: 5000 });
         assert.equal(await allow.count(), 1);
       }
