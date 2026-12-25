@@ -126,8 +126,11 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {key: "burnout.theme.v1", newValue: "Dark"})));
     await page.getByRole("button", { name: "Theme: Dark" }).waitFor();
-    await page.evaluate(() => { window.deferNotifications = true; });
     const notification = page.getByRole("button", { name: "Notifications", exact: true });
+    await notification.click();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await page.waitForFunction(() => !document.getElementById("burnout-notifications")?.matches(":popover-open"));
+    await page.evaluate(() => { window.deferNotifications = true; });
     await notification.click();
     await page.waitForFunction(() => window.requests.length === 1);
     await notification.click();

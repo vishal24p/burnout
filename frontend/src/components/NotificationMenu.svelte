@@ -4,9 +4,14 @@
 
   let summary = $state("Checking notifications…");
   let details = $state("");
-  let pending = $state([]);
+  /** Bell badge only — never cleared while the panel is loading */
+  let badgePending = $state([]);
+  /** Rows shown inside the open panel */
+  let panelPending = $state([]);
+  let panelOpen = $state(false);
   let busyPath = $state(null);
   let removing = $state(new Set());
+  let panel = $state(null);
   let request = 0;
 
   const visibleRows = 5;
@@ -39,49 +44,63 @@
     }
   }
 
+  function applyPending(paths) {
+    badgePending = paths;
+    if (panelOpen) panelPending = paths;
+    setSummary();
+  }
+
   async function syncBadge() {
     const result = await fetchSnapshot();
     if (result.error || result.blocked) {
-      pending = [];
+      applyPending([]);
       return;
     }
-    pending = result.pending;
+    applyPending(result.pending);
   }
 
   function setSummary() {
-    summary = pending.length === 0
+    const count = panelOpen ? panelPending.length : badgePending.length;
+    summary = count === 0
       ? "You're all caught up!"
-      : pending.length === 1
+      : count === 1
         ? "1 project needs approval"
-        : pending.length + " projects need approval";
-    details = pending.length
+        : count + " projects need approval";
+    details = count
       ? "Choose which folders Burnout may monitor."
       : "Project approvals will appear here when they need your attention.";
   }
 
-  async function load({ newState }) {
+  async function onPanelToggle({ newState }) {
+    panelOpen = newState === "open";
+    if (!panelOpen) return;
     const run = ++request;
-    if (newState !== "open") return;
     summary = "Checking notifications…";
     details = "";
-    pending = [];
+    panelPending = [];
     const result = await fetchSnapshot();
-    if (run !== request) return;
+    if (run !== request || !panelOpen) return;
     if (result.error) {
+      panelPending = [];
       summary = "Notifications are unavailable";
       details = "Reopen this panel to try again.";
       return;
     }
     if (result.blocked) {
+      panelPending = [];
       [summary, details] = blockedMessage(result.data);
       return;
     }
-    pending = result.pending;
+    badgePending = result.pending;
+    panelPending = result.pending;
     setSummary();
   }
 
-  function closePanel() {
-    document.getElementById("burnout-notifications")?.hidePopover();
+  function closePanel(event) {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    const node = panel ?? document.getElementById("burnout-notifications");
+    if (node && typeof node.hidePopover === "function") node.hidePopover();
   }
 
   async function decide(approved, path) {
@@ -93,7 +112,9 @@
       removing = new Set(removing).add(path);
       await tick();
       window.setTimeout(() => {
-        pending = pending.filter((item) => item !== path);
+        const nextPaths = panelPending.filter((item) => item !== path);
+        panelPending = nextPaths;
+        badgePending = badgePending.filter((item) => item !== path);
         const next = new Set(removing);
         next.delete(path);
         removing = next;
@@ -106,6 +127,11 @@
 
   onMount(() => {
     let stop = false;
+    void tick().then(() => {
+      if (panel?.parentElement && panel.parentElement !== document.body) {
+        document.body.appendChild(panel);
+      }
+    });
     void syncBadge();
     const timer = window.setInterval(() => {
       if (!stop && !document.hidden) void syncBadge();
@@ -124,9 +150,9 @@
     type="button"
     class="burnout-notifications-button"
     popovertarget="burnout-notifications"
-    aria-label={pending.length ? `Notifications, ${pending.length} pending` : "Notifications"}
+    aria-label={badgePending.length ? `Notifications, ${badgePending.length} pending` : "Notifications"}
     data-tooltip="Notifications"
-    data-pending={pending.length || undefined}
+    data-pending={badgePending.length || undefined}
   >
     <svg
       width="20"
@@ -141,20 +167,20 @@
     >
       <use href="./assets/lucide.svg#bell" />
     </svg>
-    {#if pending.length}
-      <span class="burnout-notifications-badge" aria-hidden="true">{pending.length > 9 ? "9+" : pending.length}</span>
+    {#if badgePending.length}
+      <span class="burnout-notifications-badge" aria-hidden="true">{badgePending.length > 9 ? "9+" : badgePending.length}</span>
     {/if}
   </button>
-  <section id="burnout-notifications" class="burnout-notif-panel" popover aria-labelledby="burnout-notif-title" onbeforetoggle={load}>
+  <section id="burnout-notifications" class="burnout-notif-panel" bind:this={panel} popover="manual" aria-labelledby="burnout-notif-title" onbeforetoggle={onPanelToggle}>
     <header class="burnout-notif-head">
       <div class="burnout-notif-head-copy">
         <div class="burnout-notif-title-row">
           <h2 id="burnout-notif-title">Notifications</h2>
-          {#if pending.length}
-            <span class="burnout-notif-pill" aria-hidden="true">{pending.length}</span>
+          {#if panelPending.length}
+            <span class="burnout-notif-pill" aria-hidden="true">{panelPending.length}</span>
           {/if}
         </div>
-        {#if pending.length}
+        {#if panelPending.length}
           <p class="burnout-notif-lede">{details}</p>
         {/if}
       </div>
@@ -162,6 +188,8 @@
         type="button"
         class="burnout-notif-close"
         aria-label="Dismiss"
+        popovertarget="burnout-notifications"
+        popovertargetaction="hide"
         onclick={closePanel}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -170,17 +198,17 @@
       </button>
     </header>
 
-    {#if pending.length}
+    {#if panelPending.length}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
         class="burnout-notif-scroll"
-        class:burnout-notif-scroll-fade={pending.length > visibleRows}
+        class:burnout-notif-scroll-fade={panelPending.length > visibleRows}
         tabindex="0"
         role="region"
         aria-label="Pending projects"
       >
         <ul class="burnout-notif-list" aria-live="polite">
-          {#each pending as path (path)}
+          {#each panelPending as path (path)}
             {@const name = basename(path)}
             <li class:burnout-notif-out={removing.has(path)}>
               <div class="burnout-notif-row" title={name + "\n" + path}>
@@ -260,9 +288,16 @@
     box-shadow: 0 0 0 2px var(--surface, #19191b);
   }
 
+  :global(#burnout-notifications.burnout-notif-panel:not(:popover-open)) {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
   :global(#burnout-notifications.burnout-notif-panel) {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    display: flex;
+    z-index: 50;
+    -webkit-app-region: no-drag;
+    display: none;
     flex-direction: column;
     gap: 0;
     height: auto !important;
@@ -270,6 +305,8 @@
     padding: 0 !important;
     overflow: hidden !important;
     transform-origin: calc(100% - 28px) 0;
+    opacity: 0;
+    transform: scale(0.97) translateY(-6px);
     transition:
       opacity 160ms var(--ease-out),
       transform 160ms var(--ease-out),
@@ -278,6 +315,7 @@
   }
 
   :global(#burnout-notifications.burnout-notif-panel:popover-open) {
+    display: flex;
     opacity: 1;
     transform: scale(1) translateY(0);
   }
@@ -327,6 +365,7 @@
   }
 
   .burnout-notif-close {
+    -webkit-app-region: no-drag;
     flex: none;
     display: grid;
     place-items: center;
