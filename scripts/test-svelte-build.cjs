@@ -23,4 +23,7 @@ assert.ok(fs.existsSync(path.join(dir, "fonts/geist.css")));
 assert.ok(!fs.existsSync(path.join(dir, "app.js")), "do not bundle the preview controller");
 console.log("One HTML entry loads Svelte for all 41 route states.");
 
+require("node:child_process").execSync("node --experimental-strip-types scripts/test-frontend-units.cjs", {
+  stdio: "inherit",
+});
 require("./test-svelte-ownership.cjs");

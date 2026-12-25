@@ -397,6 +397,16 @@ fn recorded_role_and_standard_credit_estimate_use_token_categories() {
 }
 
 #[test]
+fn local_codex_rollout_fixture_records_worker_role_and_credits() {
+    let input = include_str!("fixtures/codex-rollout-sample.jsonl");
+    let session = parse(Cursor::new(input)).unwrap().unwrap();
+    assert!(session.cwd.contains("burnout"));
+    assert_eq!(session.role.as_deref(), Some("worker"));
+    assert!(!session.partial);
+    assert!(session.usage[0].estimated_credits.is_some());
+}
+
+#[test]
 fn later_role_matches_session_and_conflicts_are_not_guessed() {
     let meta = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\",\"cwd\":\"/p\"}}\n";
     let worker =

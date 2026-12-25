@@ -1,6 +1,14 @@
 <script>
   import { onMount, tick } from "svelte";
   import { basename } from "../controls/dom.js";
+  import {
+    bellAriaLabel,
+    blockedMessage,
+    interpretSnapshot,
+    pendingCount,
+    shortPath,
+    summaryCopy,
+  } from "./notification-model";
 
   let summary = $state("Checking notifications…");
   let details = $state("");
@@ -16,29 +24,10 @@
 
   const visibleRows = 5;
 
-  function shortPath(path) {
-    if (path.length <= 52) return path;
-    return path.slice(0, 22) + "…" + path.slice(-26);
-  }
-
-  function blockedMessage(data) {
-    if (data.setup === false) return ["Finish setup to see notifications", "Open Settings to finish setup."];
-    if (data.sourceAvailable === false) return ["Codex source unavailable", "Open Settings to check your monitoring source."];
-    if (data.paused) return ["Monitoring is paused", "Resume monitoring in Settings to check for new approvals."];
-    return ["Couldn't check all projects", "Open Settings to check your monitoring source."];
-  }
-
-  function monitoringBlocked(data) {
-    return !data?.usage || data.setup === false || data.sourceAvailable === false || data.paused || data.usage.errors > 0;
-  }
-
   async function fetchSnapshot() {
     try {
       const data = await window.__TAURI_INTERNALS__.invoke("snapshot");
-      if (monitoringBlocked(data)) {
-        return { data, blocked: true, pending: [] };
-      }
-      return { data, blocked: false, pending: data.usage.pending ?? [] };
+      return interpretSnapshot(data);
     } catch {
       return { error: true, pending: [] };
     }
@@ -60,15 +49,8 @@
   }
 
   function setSummary() {
-    const count = panelOpen ? panelPending.length : badgePending.length;
-    summary = count === 0
-      ? "You're all caught up!"
-      : count === 1
-        ? "1 project needs approval"
-        : count + " projects need approval";
-    details = count
-      ? "Choose which folders Burnout may monitor."
-      : "Project approvals will appear here when they need your attention.";
+    const count = pendingCount(panelOpen, panelPending, badgePending);
+    ({ summary, details } = summaryCopy(count));
   }
 
   async function onPanelToggle({ newState }) {
@@ -150,7 +132,7 @@
     type="button"
     class="burnout-notifications-button"
     popovertarget="burnout-notifications"
-    aria-label={badgePending.length ? `Notifications, ${badgePending.length} pending` : "Notifications"}
+    aria-label={bellAriaLabel(badgePending.length)}
     data-tooltip="Notifications"
     data-pending={badgePending.length || undefined}
   >

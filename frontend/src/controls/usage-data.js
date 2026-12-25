@@ -1,4 +1,5 @@
 import { basename } from "./dom.js";
+import { recordedRole, usageRowRole } from "./usage-role.ts";
 
 const hasDate = (timestamp) => {
   const match =
@@ -27,12 +28,14 @@ export const projectRows = (data) =>
     name: basename(path),
     path,
     id: path,
-    sessions: sessions.map((s) => ({
+    sessions: sessions.map((s) => {
+      const role = recordedRole(s.role);
+      return {
       id: s.id,
       parentId: s.parent_id,
       rootId: s.root_id,
       lineageConflict: s.lineage_conflict === true,
-      role: typeof s.role === "string" && s.role.trim() ? s.role : null,
+      role,
       n:
         typeof s.title === "string" && s.title.trim()
           ? s.title
@@ -42,13 +45,14 @@ export const projectRows = (data) =>
       state: s.partial ? "Partial telemetry" : "Recorded",
       interrupted: s.latest_turn_interrupted === true,
       rows: s.usage.map((u) => [
-        s.role || "Unknown role",
+        usageRowRole(role),
         u.model,
         u.effort,
         u.tokens / 1000,
         Number.isFinite(u.estimated_credits) ? u.estimated_credits : NaN,
       ]),
-    })),
+    };
+    }),
   }));
 
 
