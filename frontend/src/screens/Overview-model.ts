@@ -1,21 +1,13 @@
 import { projectRows, sessionGroups } from "../controls/usage-data.js";
+import { formatCredits, formatTokens, totals } from "./project-format";
 
 type Project = ReturnType<typeof projectRows>[number];
 type Session = Project["sessions"][number];
 
 const dateOf = (session: Session) => session.date;
-const sum = (sessions: Session[]) =>
-  sessions.reduce(([tokens, credits], session) => {
-    for (const row of session.rows) {
-      tokens += Number(row[3]);
-      const value = Number(row[4]);
-      if (Number.isFinite(value)) credits += value;
-    }
-    return [tokens, credits];
-  }, [0, 0]);
-export const creditsText = (v: number) => Number.isFinite(v) ? v.toFixed(2) : "—";
-export const tokensText = (v: number) =>
-  v >= 1000 ? (v / 1000).toFixed(2).replace(/0$/, "") + "M" : v.toLocaleString() + "K";
+const sum = (sessions: Session[]) => totals(sessions.flatMap((session) => session.rows));
+export const creditsText = formatCredits;
+export const tokensText = formatTokens;
 
 export function rangeLabel(a: string, b: string) {
   if (a === "0000-01-01") return "All time";
