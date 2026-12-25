@@ -85,26 +85,9 @@
     if (node && typeof node.hidePopover === "function") node.hidePopover();
   }
 
-  async function decide(approved, path) {
-    if (busyPath) return;
-    busyPath = path;
-    try {
-      const ok = await window.burnout?.decideProject?.(approved, path);
-      if (!ok) return;
-      removing = new Set(removing).add(path);
-      await tick();
-      window.setTimeout(() => {
-        const nextPaths = panelPending.filter((item) => item !== path);
-        panelPending = nextPaths;
-        badgePending = badgePending.filter((item) => item !== path);
-        const next = new Set(removing);
-        next.delete(path);
-        removing = next;
-        setSummary();
-      }, 150);
-    } finally {
-      busyPath = null;
-    }
+  function decide(_approved, path) {
+    closePanel();
+    window.burnout?.reviewProject?.(path);
   }
 
   onMount(() => {
