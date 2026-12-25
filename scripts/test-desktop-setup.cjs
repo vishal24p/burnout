@@ -68,7 +68,10 @@ const cases = [
       await page.waitForURL("**/index.html?screen=" + expectedRoute, { timeout: 3500 });
       assert.equal(await page.evaluate(() => sessionStorage.getItem("name")), "Fixture User");
       assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("operations") || "[]")), fixture.ops);
-      if (fixture.ops.includes("start")) await page.getByRole("button", { name: "Review monitoring" }).waitFor({ timeout: 3500 });
+      if (fixture.ops.includes("start")) {
+        await page.getByRole("button", { name: /Notifications/ }).click();
+        await page.getByRole("button", { name: /Allow monitoring/ }).waitFor({ timeout: 3500 });
+      }
       assert.deepEqual(errors, []);
       console.log(fixture.name + " → screen " + expectedRoute);
       await page.close();

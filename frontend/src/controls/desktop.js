@@ -103,6 +103,21 @@ export function initializeDesktop(page, livePages) {
       return lastData?.usage.pending ?? [];
     },
     reviewProject: approval,
+    async decideProject(approved, path) {
+      if (!path) return false;
+      const ok = await mutate(approved ? "approve" : "ignore", path);
+      if (!ok) return false;
+      snapshot = null;
+      try {
+        lastData = await get();
+        window.burnoutStatus?.(lastData);
+        if (refreshRender) refreshRender(projectRows(lastData));
+      } catch {
+        /* mutate succeeded; UI reconciles on next snapshot */
+      }
+      window.dispatchEvent(new CustomEvent("burnout:project-approval-decision", { detail: { approved, path } }));
+      return true;
+    },
     watch(apply, { onError, onRefresh } = {}) {
       if (!live || lastData?.paused) return;
       refreshRender = apply;
@@ -120,12 +135,7 @@ export function initializeDesktop(page, livePages) {
           const old = lastData;
           lastData = data;
           snapshot = Promise.resolve(data);
-          if (
-            JSON.stringify(data.usage.projects) !==
-              JSON.stringify(old.usage.projects) ||
-            JSON.stringify(data.usage.pending) !==
-              JSON.stringify(old.usage.pending)
-          ) {
+          if (JSON.stringify(data.usage) !== JSON.stringify(old.usage)) {
             refreshRender(projectRows(data));
           }
         } catch {
@@ -135,10 +145,12 @@ export function initializeDesktop(page, livePages) {
           refreshing = false;
         }
       };
+      window.burnout.refreshUsage = refresh;
       const timer = setInterval(refresh, 20000);
       const stop = () => {
         clearInterval(timer);
         refreshRender = null;
+        delete window.burnout.refreshUsage;
         window.removeEventListener("pagehide", stop);
       };
       window.addEventListener("pagehide", stop, { once: true });

@@ -19,7 +19,8 @@ const { chromium } = require("playwright");
           if (name !== "snapshot") return null;
           if (new URLSearchParams(location.search).has("fail") && !sessionStorage.getItem("allow-projects"))
             throw Error("fixture disk read failed");
-          const tokens = 1000 * ++snapshots;
+          const reads = ++snapshots;
+          const tokens = reads === 1 ? 1000 : 2000;
           return {
             setup: true, paused: false, sourceAvailable: true,
             usage: {
@@ -41,7 +42,8 @@ const { chromium } = require("playwright");
     await row.evaluate(element => { window.savedRow = element; });
     await page.getByRole("searchbox", { name: "Search projects" }).fill("real");
     assert.equal(await row.evaluate(element => window.savedRow === element), true, "matching project rows survive filtering without DOM replacement");
-    await page.clock.runFor(21000);
+    await page.waitForFunction(() => typeof window.burnout?.refreshUsage === "function");
+    await page.evaluate(async () => window.burnout.refreshUsage());
     await page.waitForFunction(() => document.querySelector('[data-val="tokens"]')?.textContent === "2K");
     assert.equal(await row.evaluate(element => window.savedRow === element), true, "project rows update in place on native refresh");
     await page.locator("#date-trigger").click();
@@ -63,12 +65,11 @@ const { chromium } = require("playwright");
     await page.evaluate(() => sessionStorage.setItem("allow-projects", "yes"));
     await failure.getByRole("button", { name: "Retry" }).click();
     await row.waitFor({ state: "visible" });
-    const review = page.getByRole("button", { name: "Review monitoring" });
-    await review.click();
-    const approval = page.getByRole("dialog", { name: "Pending Project" });
-    await approval.waitFor();
-    await approval.getByRole("button", { name: "Allow monitoring" }).click();
-    await review.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: /Notifications/ }).click();
+    const allow = page.getByRole("button", { name: /Allow monitoring for Pending Project/ });
+    await allow.waitFor({ state: "visible" });
+    await allow.click();
+    await allow.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("project-change"))), {
       op: "approve", path: "C:/fixture/Pending Project",
     });

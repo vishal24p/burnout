@@ -8,7 +8,8 @@ const sum = (sessions: Session[]) =>
   sessions.reduce(([tokens, credits], session) => {
     for (const row of session.rows) {
       tokens += Number(row[3]);
-      credits += Number(row[4]);
+      const value = Number(row[4]);
+      if (Number.isFinite(value)) credits += value;
     }
     return [tokens, credits];
   }, [0, 0]);

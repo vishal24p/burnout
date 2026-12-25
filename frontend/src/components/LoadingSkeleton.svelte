@@ -132,7 +132,7 @@
         </div>
       {/if}
 
-      <p class="meta" role="status">{status}</p>
+      <p class="visually-hidden" role="status">{status}</p>
 </section>
 
 <style>
@@ -185,6 +185,14 @@
   .compact { display: grid; gap: 16px; max-width: 520px; }
   .scan { display: grid; justify-items: center; text-align: center; align-content: center; gap: 16px; min-height: 300px; }
   progress { width: min(360px, 100%); accent-color: var(--accent); }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   @media (max-width: 800px) {
     .skeleton-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panels { grid-template-columns: minmax(0, 1fr); }

@@ -21,5 +21,23 @@ export const formatTokens = (n: number) => n >= 1000
   ? (n / 1000).toFixed(2).replace(/0$/, "") + "M"
   : n.toLocaleString() + "K";
 export const sessionDate = (s: Session) => s.date || "2026-11-" + String(s.d).padStart(2, "0");
+export const addRowCredits = (total: number, value: number) =>
+  Number.isFinite(value) ? total + value : total;
+
+export const sumCredits = (rows: UsageRow[]) => {
+  let total = 0;
+  let any = false;
+  for (const row of rows) {
+    if (Number.isFinite(row[4])) {
+      any = true;
+      total = addRowCredits(total, row[4]);
+    }
+  }
+  return any ? total : NaN;
+};
+
 export const totals = (rows: UsageRow[]) =>
-  rows.reduce(([tokens, credits], row) => [tokens + row[3], credits + row[4]], [0, 0]);
+  rows.reduce(
+    ([tokens, credits], row) => [tokens + row[3], addRowCredits(credits, row[4])],
+    [0, 0],
+  );

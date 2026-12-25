@@ -23,12 +23,17 @@ const {chromium} = require('playwright');
       if (['real','partial','unknown'].includes(mode)) {
         const row = page.getByRole('link', {name:/Real Project/});
         assert.equal(await row.count(), 1);
-        assert.equal(await row.locator('[data-val="credits"]').textContent(), mode === 'real' ? '1.25' : '—');
+        assert.equal(
+          await row.locator('[data-val="credits"]').textContent(),
+          mode === 'real' ? '1.25' : mode === 'partial' ? '1.00' : '—',
+        );
       }
       if (mode === 'pending') {
-        const review = page.getByRole('button', {name:'Review monitoring'});
-        await review.waitFor({timeout:5000});
-        assert.equal(await review.count(), 1);
+        assert.equal(await page.getByRole('button', {name:'Review monitoring'}).count(), 0);
+        await page.getByRole('button', { name: 'Notifications', exact: false }).click();
+        const allow = page.getByRole('button', { name: 'Allow', exact: true });
+        await allow.waitFor({ timeout: 5000 });
+        assert.equal(await allow.count(), 1);
       }
       if (mode === 'empty') assert.equal(await page.getByText('No monitored projects yet').isVisible(), true);
       if (mode === 'real') {
