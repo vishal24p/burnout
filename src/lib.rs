@@ -218,21 +218,43 @@ fn recorded_role(payload: &Value) -> Result<Option<&str>, ()> {
     Ok(None)
 }
 
-fn record_role(session: &mut Session, payload: &Value) {
+fn record_role(session: &mut Session, payload: &Value, conflict: &mut bool) {
     match recorded_role(payload) {
-        Err(()) => {
-            session.role = None;
-            session.partial = true;
+        Err(()) => *conflict = true,
+        Ok(role) if !*conflict => {
+            *conflict |= merge_link(&mut session.role, role.map(str::to_owned));
         }
-        Ok(Some(role)) => match &session.role {
-            Some(existing) if existing != role => {
-                session.role = None;
-                session.partial = true;
-            }
-            None if !session.partial => session.role = Some(role.to_owned()),
-            _ => {}
-        },
-        Ok(None) => {}
+        _ => {}
+    }
+    if *conflict {
+        session.role = None;
+        session.partial = true;
+    }
+}
+
+fn recorded_source_role(payload: &Value) -> Result<Option<&'static str>, ()> {
+    let subagent = payload["source"].get("subagent").is_some_and(|v| !v.is_null());
+    match payload["thread_source"].as_str() {
+        Some("user") if subagent => Err(()),
+        Some("user") => Ok(Some("Main agent")),
+        Some("subagent") => Ok(Some("Subagent (role not recorded)")),
+        Some(_) => Ok(None),
+        None if subagent => Ok(Some("Subagent (role not recorded)")),
+        None if matches!(payload["source"].as_str(), Some("cli" | "vscode" | "exec" | "mcp")) => {
+            Ok(Some("Main agent"))
+        }
+        None => Ok(None),
+    }
+}
+
+fn record_source_role(
+    slot: &mut Option<&'static str>,
+    conflict: &mut bool,
+    payload: &Value,
+) {
+    match recorded_source_role(payload) {
+        Ok(role) => *conflict |= merge_link(slot, role),
+        Err(()) => *conflict = true,
     }
 }
 
@@ -252,6 +274,9 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     let mut exact_total = 0u64;
     let mut expected_recorded_total = 0u64;
     let mut recorded_partial = false;
+    let mut role_conflict = false;
+    let mut source_role = None;
+    let mut source_conflict = false;
     loop {
         line.clear();
         if (&mut input)
@@ -313,10 +338,8 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
                     .as_str()
                     .filter(|v| !v.trim().is_empty() && !v.chars().any(char::is_control))
                     .map(str::to_owned);
-                match recorded_role(&p) {
-                    Ok(role) => s.role = role.map(str::to_owned),
-                    Err(()) => s.partial = true,
-                }
+                record_role(&mut s, &p, &mut role_conflict);
+                record_source_role(&mut source_role, &mut source_conflict, &p);
                 s.id = p["id"].as_str().unwrap_or_default().to_owned();
                 s.cwd = p["cwd"].as_str().unwrap_or_default().to_owned();
                 s.timestamp = p["timestamp"]
@@ -328,7 +351,8 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
             Some("session_meta") if p["id"].as_str() == Some(s.id.as_str()) => {
                 record_lineage(&mut s, &p);
                 copied_fork |= lineage_id(&p["forked_from_id"]).is_some();
-                record_role(&mut s, &p);
+                record_role(&mut s, &p, &mut role_conflict);
+                record_source_role(&mut source_role, &mut source_conflict, &p);
             }
             Some("session_meta")
                 if s.parent_id
@@ -440,6 +464,12 @@ pub fn parse(mut input: impl BufRead) -> io::Result<Option<Session>> {
     if s.lineage_conflict {
         s.parent_id = None;
         s.root_id = None;
+    }
+    if s.role.is_none() && !role_conflict && !source_conflict && !s.lineage_conflict {
+        let linked_child = s.parent_id.is_some() || s.root_id.as_deref().is_some_and(|id| id != s.id);
+        if source_role != Some("Main agent") || !linked_child {
+            s.role = source_role.map(str::to_owned);
+        }
     }
     Ok((!s.id.is_empty() && !s.cwd.is_empty()).then_some(s))
 }
@@ -852,7 +882,11 @@ impl Index {
                 session.title = titles.get(&s.id).cloned();
                 if session.title.is_none() {
                     if let Some(parent) = session.parent_id.as_ref().and_then(|id| titles.get(id)) {
-                        let agent = s.agent_nickname.as_deref().or(s.role.as_deref());
+                        let agent = s.agent_nickname.as_deref().or_else(|| {
+                            s.role.as_deref().filter(|role| {
+                                *role != "Main agent" && *role != "Subagent (role not recorded)"
+                            })
+                        });
                         session.title = Some(match agent {
                             Some(name) => format!("{parent} · Subagent ({name})"),
                             None => format!("{parent} · Subagent"),

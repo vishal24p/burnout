@@ -44,3 +44,12 @@ In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the re
 
 If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
 <!-- CODEGRAPH_END -->
+
+## Testing
+
+Run every applicable suite:
+
+- `cargo test --locked`
+- `cargo test --locked --manifest-path desktop/Cargo.toml`
+- `npm --prefix frontend ci` then `npm --prefix frontend run build` then `node scripts/test-svelte-build.cjs`
+- Serve the repo at `http://127.0.0.1:8396`, set `NODE_PATH` to `frontend/node_modules`, set `CHROMIUM` to the local Chrome/Chromium path, then run `node scripts/test-<name>.cjs` for: production-controls, desktop-design-states, desktop-setup, desktop-projects, settings-toggles, desktop-thread-usage, desktop-usage-limits, desktop-ram, scan-status, desktop-overview, projects-svelte, project-svelte-ownership, settings-svelte, toolbar-svelte

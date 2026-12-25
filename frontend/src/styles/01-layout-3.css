@@ -1,5 +1,0 @@
-#project-approval-dialog #approval-ignore:not(:disabled):hover{background:rgba(241,139,126,.11);border-color:rgba(241,139,126,.27);color:#f18b7e}
-#project-approval-dialog #approval-ignore:not(:disabled):active{background:rgba(241,139,126,.19);transform:scale(.97)}
-:root[data-theme="light"] #project-approval-dialog #approval-ignore:not(:disabled):hover{background:rgba(168,43,38,.08);border-color:rgba(168,43,38,.23);color:#a82b26}
-:root[data-theme="light"] #project-approval-dialog #approval-ignore:not(:disabled):active{background:rgba(168,43,38,.14)}
-@media(prefers-reduced-motion:reduce){#project-approval-dialog #approval-ignore:active{transform:none}}

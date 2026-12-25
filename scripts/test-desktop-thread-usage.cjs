@@ -36,11 +36,11 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
                   make("deep", "Reviewer session", "child", "doc_verifier", "review-model", 3000, 3),
                   make("deep", "Reviewer session", "child", "doc_verifier", "review-model", 3000, 3),
                   { ...make("fallback", "Root-linked session", "missing-middle", "doc_verifier", "via-session-id", 0, 0), root_id: "root" },
-                  make("partial", "Partial session", "root", null, "unknown-model", 500, null, 0, true),
+                  make("partial", "Partial session", "root", "Subagent (role not recorded)", "unknown-model", 500, null, 0, true),
                   make("old", "Past session", "root", "security-auditor", "old-model", 4000, 4, 30),
                   make("unrelated", "Unrelated session", "missing", "security-auditor", "unrelated-model", 5000, 5),
                   make("a", "Cycle A", "b", null, "cycle-a-model", 700, 0.7),
-                  make("b", "Cycle B", "a", null, "cycle-b-model", 800, 0.8),
+                  make("b", "Cycle B", "a", "Main agent", "cycle-b-model", 800, 0.8),
                 ],
                 "C:/Fixture/Separate": [
                   make("other", "Separate project", "root", "security-auditor", "cross-project-model", 9000, 9),
@@ -81,8 +81,10 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await detail.locator(".session-subagents").count(), 0, "subagent names must not be rendered");
     for (const title of ["Builder session", "Reviewer session", "Partial session", "Root-linked session"])
       assert.equal(await detail.getByText(title, { exact: true }).count(), 0);
-    for (const role of ["security-auditor", "doc_verifier", "Unknown role"])
+    // Value: protects=usage breakdown still labels missing identity Unknown role and shows the verified-thread-type note; fails_when=null roles render blank or the old unidentified-role sentence remains; why_new=this file now asserts Subagent (role not recorded) and no longer waits for Unknown role; seam=none; no_claim=parser assignment of those labels (fixture injects snapshot roles)
+    for (const role of ["security-auditor", "doc_verifier", "Subagent (role not recorded)"])
       await detail.locator(".usage-groups").getByText(role, { exact: true }).waitFor({ timeout: 5000 });
+    await detail.getByText("Share of estimated credits. Roles use recorded names or verified thread types; missing identity remains Unknown role.", { exact: true }).waitFor({ timeout: 5000 });
     await detail.getByRole("button", { name: "By model" }).click();
     for (const model of ["main-model", "builder-model", "review-model", "unknown-model"])
       await detail.locator(".usage-groups").getByText(model, { exact: true }).waitFor({ timeout: 5000 });
@@ -101,6 +103,9 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     await page.getByRole("button", { name: /Cycle A/ }).click();
     assert.equal(await tokens.textContent(), "0.7K", "cyclic linkage does not imply ancestry");
     await detail.getByText("Parent thread not available in this project and period.", { exact: true }).waitFor({ timeout: 5000 });
+    await detail.locator(".usage-groups").getByText("Unknown role", { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: /Cycle B/ }).click();
+    await detail.locator(".usage-groups").getByText("Main agent", { exact: true }).waitFor({ timeout: 5000 });
     await page.getByRole("button", { name: /All sessions/ }).first().click();
     assert.equal(await detail.locator(".total-row").innerText().then(t => t.includes("13K")), true);
     console.log("Session and project totals: linked models, nested subagents, date/project isolation, partial rows and cycles passed.");

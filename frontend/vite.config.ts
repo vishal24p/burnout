@@ -1,9 +1,7 @@
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync } from "node:fs";
 import { resolve } from "node:path";
-import styles from "./src/styles/routes.json";
-import designStates from "./src/design-states.json";
 
 export default defineConfig({
   base: "./",
@@ -11,18 +9,9 @@ export default defineConfig({
   plugins: [
     svelte(),
     {
-      name: "burnout-desktop-routes",
+      name: "burnout-desktop-assets",
       closeBundle() {
         const out = resolve("../desktop/ui-dist");
-        mkdirSync(resolve(out, "screens"), { recursive: true });
-        for (const [page, { view }] of Object.entries(designStates)) {
-          const sheets = styles[view as keyof typeof styles];
-          const css = sheets
-            .map((name) => readFileSync(`src/styles/${name}.css`, "utf8"))
-            .join("\n");
-          const sheet = page + ".css";
-          writeFileSync(resolve(out, "screens", sheet), css);
-        }
         cpSync("../ui/assets", resolve(out, "assets"), { recursive: true });
         cpSync("../ui/fonts", resolve(out, "fonts"), { recursive: true });
       },

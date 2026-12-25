@@ -31,7 +31,6 @@
       </svg><span>Overview</span>
     </a><a
       href="?screen=02"
-      class="sidebar-projects"
       class:nav={true}
       class:on={active === "Projects"}
       aria-label="Projects"

@@ -511,6 +511,33 @@ fn subagent_uses_indexed_parent_title_without_guessing() {
 }
 
 #[test]
+fn untitled_subagent_title_does_not_repeat_the_source_fallback_role() {
+    // Value: protects=missing child titles stay "{parent} · Subagent" when the only role is the source fallback; fails_when=scan interpolates "Subagent (role not recorded)" into the title; why_new=the nickname title test never covers a child with source.subagent and no nickname; seam=none; no_claim=role breakdown labels, which still show the fallback role
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("parent-title-fallback");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    fs::write(
+        home.join("sessions/a.jsonl"),
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"child\",\"cwd\":\"/p\",\"parent_thread_id\":\"parent\",\"thread_source\":\"subagent\"}}\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join("session_index.jsonl"),
+        "{\"id\":\"parent\",\"thread_name\":\"Named task\",\"updated_at\":\"2026-12-18T10:00:00Z\"}\n",
+    )
+    .unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    let result = Index::default().scan(&home, &prefs).unwrap();
+    assert_eq!(
+        result.projects["/p"][0].title.as_deref(),
+        Some("Named task · Subagent")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn a_stopped_project_keeps_frozen_usage_and_forgetting_clears_it() {
     use burnout::{Index, Preferences};
     use std::fs;
@@ -842,3 +869,47 @@ fn arbitrary_custom_roles_are_recorded_without_guessing_from_nicknames_or_paths(
     assert!(conflicting.role.is_none());
     assert!(conflicting.partial);
 }
+
+#[test]
+fn known_source_types_and_recovered_roles_do_not_require_a_toml_scan() {
+    // Value: protects=parse assigns Main agent / Subagent (role not recorded) only from recorded source, and withholds a guessed role on conflict, lineage conflict, or a linked child marked Main agent; fails_when=legacy vscode/exec/mcp or source.subagent without thread_source stay Unknown, a linked child is labeled Main agent, or conflicted identity still gets a source fallback; why_new=the original cases skip those recorded_source_role arms and the linked-child / lineage / later-meta source guards; seam=none; no_claim=UI grouping that rewrites a root with children to Orchestrator
+    let read = |lines: &[&str]| parse(Cursor::new(lines.join("\n"))).unwrap().unwrap();
+    let main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","session_id":"root","thread_source":"user","source":"vscode"}}"#;
+    let legacy_main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","source":"cli"}}"#;
+    let child = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","thread_source":"subagent","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}},"agent_nickname":"hidden"}}"#;
+    let later = r#"{"type":"session_meta","payload":{"id":"child","agent_role":"doc_verifier"}}"#;
+    let conflict = r#"{"type":"session_meta","payload":{"id":"child","agent_role":"one","source":{"subagent":{"thread_spawn":{"agent_role":"two"}}}}}"#;
+    let no_evidence = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","agent_path":"/root/reviewer"}}"#;
+    assert_eq!(read(&[main]).role.as_deref(), Some("Main agent"));
+    assert_eq!(read(&[legacy_main]).role.as_deref(), Some("Main agent"));
+    for source in ["vscode", "exec", "mcp"] {
+        let legacy = format!(
+            r#"{{"type":"session_meta","payload":{{"id":"root","cwd":"/p","source":"{source}"}}}}"#
+        );
+        assert_eq!(read(&[&legacy]).role.as_deref(), Some("Main agent"));
+    }
+    assert_eq!(read(&[child]).role.as_deref(), Some("Subagent (role not recorded)"));
+    let spawn_only = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}}}}"#;
+    assert_eq!(
+        read(&[spawn_only]).role.as_deref(),
+        Some("Subagent (role not recorded)")
+    );
+    let recovered = read(&[child, "invalid json", later]);
+    assert!(recovered.partial);
+    assert_eq!(recovered.role.as_deref(), Some("doc_verifier"));
+    let contradictory = read(&[child, conflict, later]);
+    assert!(contradictory.partial);
+    assert!(contradictory.role.is_none());
+    assert!(read(&[no_evidence]).role.is_none());
+    let unknown_source = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","thread_source":"hook"}}"#;
+    assert!(read(&[unknown_source]).role.is_none());
+    let impossible = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","thread_source":"user","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}}}}"#;
+    assert!(read(&[impossible]).role.is_none());
+    let linked_main = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","parent_thread_id":"root","thread_source":"user","source":"vscode"}}"#;
+    assert!(read(&[linked_main]).role.is_none());
+    let later_subagent = r#"{"type":"session_meta","payload":{"id":"root","thread_source":"subagent"}}"#;
+    assert!(read(&[main, later_subagent]).role.is_none());
+    let lineage_conflict = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","parent_thread_id":"one","source":{"subagent":{"thread_spawn":{"parent_thread_id":"two"}}}}}"#;
+    assert!(read(&[lineage_conflict]).role.is_none());
+}
+

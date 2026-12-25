@@ -1,9 +1,0 @@
-.settings-layout{column-gap:20px;row-gap:24px}
-.settings-column{gap:24px}
-.settings-layout .panel{padding:16px 20px;gap:4px}
-.settings-layout .settings-heading{padding-inline:20px}
-.settings-layout .setting{min-height:56px;padding-block:6px;gap:12px}
-.settings-layout .setting:last-child{padding-bottom:6px}
-.settings-layout .settings-rates .panel{gap:8px;padding:16px 20px}
-.settings-layout .setting p{margin-top:2px}
-.settings-layout .rate-settings-row{gap:12px}

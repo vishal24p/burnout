@@ -7,6 +7,7 @@ import App from "./App.svelte";
 import BootError from "./components/BootError.svelte";
 import designStates from "./design-states.json";
 import { screens } from "./screen-loaders";
+import appCssUrl from "./styles/app.css?url";
 
 type Route = keyof typeof designStates;
 const route = (new URLSearchParams(location.search).get("screen") ?? "21") as Route;
@@ -40,11 +41,12 @@ async function start(route: Route) {
     sessionStorage.removeItem("burnout.historyResult");
   }
   const { view, state } = designStates[route];
+  document.documentElement.dataset.view = view;
   configureLoading(view, state);
   initializeDesktop(view, Object.keys(designStates));
   const [screen] = await Promise.all([
     screens[view as keyof typeof screens](),
-    loadStyle("./screens/" + route + ".css"),
+    loadStyle(appCssUrl),
     loadStyle("./fonts/geist.css"),
   ]);
   document.documentElement.dataset.designState = state;
