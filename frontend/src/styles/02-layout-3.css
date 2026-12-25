@@ -1,4 +1,0 @@
-#content>.project-row.head{flex:none;margin:0;min-height:36px;padding-block:8px;padding-right:22px;background:var(--ground)}
-main>#content{gap:0}
-.project-list{mask-image:none;-webkit-mask-image:none;scrollbar-gutter:stable}
-.project-list:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}

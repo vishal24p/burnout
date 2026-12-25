@@ -13,8 +13,9 @@ assert.deepEqual(files(dir).filter(file => file.endsWith(".html")), [
   path.join(dir, "index.html"),
 ]);
 assert.equal(Object.keys(states).length, 41);
-assert.deepEqual(fs.readdirSync(path.join(dir, "screens")).sort(),
-  Object.keys(states).map((route) => route + ".css").sort());
+assert.equal(fs.existsSync(path.join(dir, "screens")), false);
+const appCss = files(path.join(dir, "assets")).filter((file) => /app-.*\.css$/.test(file));
+assert.equal(appCss.length, 1, "production ships one bundled app stylesheet");
 const index = fs.readFileSync(path.join(dir, "index.html"), "utf8");
 assert.match(index, /<script type="module"[^>]+src="\/?.*assets\//);
 assert.doesNotMatch(index, /<header|<main|Paperroom/);

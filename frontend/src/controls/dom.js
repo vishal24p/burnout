@@ -1,9 +1,3 @@
-export const el = (tag, cls, value) => {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (value != null) node.textContent = value;
-  return node;
-};
 export const daysAgo = (days) => {
   const d = new Date();
   d.setDate(d.getDate() - days);

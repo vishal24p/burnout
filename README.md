@@ -37,8 +37,6 @@ The original artboards are available on the linked Doop canvas. `design/` export
 - `cargo test --locked --manifest-path desktop/Cargo.toml` runs the desktop crate tests, including startup window bounds.
 - The release workflow runs browser interaction tests in parallel with the Windows build, then checks the exact EXE in a native Windows smoke test. Run `node scripts/test-svelte-build.cjs` after the frontend build to check its route and asset structure. Browser tests do not substitute for a Windows WebView2 smoke test.
 
-- For side-by-side UI checks, set `BURNOUT_BASELINE_URL` to a served baseline desktop UI and run `node scripts/test-desktop-parity.cjs` with the candidate fixture server on port 8396. It compares visible buttons on the 11 previous desktop routes in both themes and saves screenshots in `artifacts/desktop-parity`.
-
 Run `node scripts/test-desktop-design-states.cjs` with the built app served from port 8396 to exercise the 41 desktop states with controlled local IPC (including errors, retries, and native actions). The Windows smoke uses genuine fixture JSONL and native app IPC separately.
 
 ## Measure
