@@ -845,6 +845,7 @@ fn arbitrary_custom_roles_are_recorded_without_guessing_from_nicknames_or_paths(
 
 #[test]
 fn known_source_types_and_recovered_roles_do_not_require_a_toml_scan() {
+    // Value: protects=parse assigns Main agent / Subagent (role not recorded) only from recorded source, and withholds a guessed role on conflict, lineage conflict, or a linked child marked Main agent; fails_when=legacy vscode/exec/mcp or source.subagent without thread_source stay Unknown, a linked child is labeled Main agent, or conflicted identity still gets a source fallback; why_new=the original cases skip those recorded_source_role arms and the linked-child / lineage / later-meta source guards; seam=none; no_claim=UI grouping that rewrites a root with children to Orchestrator
     let read = |lines: &[&str]| parse(Cursor::new(lines.join("\n"))).unwrap().unwrap();
     let main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","session_id":"root","thread_source":"user","source":"vscode"}}"#;
     let legacy_main = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","source":"cli"}}"#;
@@ -854,7 +855,18 @@ fn known_source_types_and_recovered_roles_do_not_require_a_toml_scan() {
     let no_evidence = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","agent_path":"/root/reviewer"}}"#;
     assert_eq!(read(&[main]).role.as_deref(), Some("Main agent"));
     assert_eq!(read(&[legacy_main]).role.as_deref(), Some("Main agent"));
+    for source in ["vscode", "exec", "mcp"] {
+        let legacy = format!(
+            r#"{{"type":"session_meta","payload":{{"id":"root","cwd":"/p","source":"{source}"}}}}"#
+        );
+        assert_eq!(read(&[&legacy]).role.as_deref(), Some("Main agent"));
+    }
     assert_eq!(read(&[child]).role.as_deref(), Some("Subagent (role not recorded)"));
+    let spawn_only = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}}}}"#;
+    assert_eq!(
+        read(&[spawn_only]).role.as_deref(),
+        Some("Subagent (role not recorded)")
+    );
     let recovered = read(&[child, "invalid json", later]);
     assert!(recovered.partial);
     assert_eq!(recovered.role.as_deref(), Some("doc_verifier"));
@@ -862,7 +874,15 @@ fn known_source_types_and_recovered_roles_do_not_require_a_toml_scan() {
     assert!(contradictory.partial);
     assert!(contradictory.role.is_none());
     assert!(read(&[no_evidence]).role.is_none());
+    let unknown_source = r#"{"type":"session_meta","payload":{"id":"root","cwd":"/p","thread_source":"hook"}}"#;
+    assert!(read(&[unknown_source]).role.is_none());
     let impossible = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","thread_source":"user","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root"}}}}}"#;
     assert!(read(&[impossible]).role.is_none());
+    let linked_main = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","parent_thread_id":"root","thread_source":"user","source":"vscode"}}"#;
+    assert!(read(&[linked_main]).role.is_none());
+    let later_subagent = r#"{"type":"session_meta","payload":{"id":"root","thread_source":"subagent"}}"#;
+    assert!(read(&[main, later_subagent]).role.is_none());
+    let lineage_conflict = r#"{"type":"session_meta","payload":{"id":"child","cwd":"/p","parent_thread_id":"one","source":{"subagent":{"thread_spawn":{"parent_thread_id":"two"}}}}}"#;
+    assert!(read(&[lineage_conflict]).role.is_none());
 }
 
