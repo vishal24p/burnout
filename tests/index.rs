@@ -511,6 +511,33 @@ fn subagent_uses_indexed_parent_title_without_guessing() {
 }
 
 #[test]
+fn untitled_subagent_title_does_not_repeat_the_source_fallback_role() {
+    // Value: protects=missing child titles stay "{parent} · Subagent" when the only role is the source fallback; fails_when=scan interpolates "Subagent (role not recorded)" into the title; why_new=the nickname title test never covers a child with source.subagent and no nickname; seam=none; no_claim=role breakdown labels, which still show the fallback role
+    use burnout::{Index, Preferences};
+    use std::fs;
+    let home = sandbox("parent-title-fallback");
+    fs::create_dir_all(home.join("sessions")).unwrap();
+    fs::write(
+        home.join("sessions/a.jsonl"),
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"child\",\"cwd\":\"/p\",\"parent_thread_id\":\"parent\",\"thread_source\":\"subagent\"}}\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join("session_index.jsonl"),
+        "{\"id\":\"parent\",\"thread_name\":\"Named task\",\"updated_at\":\"2026-12-18T10:00:00Z\"}\n",
+    )
+    .unwrap();
+    let mut prefs = Preferences::default();
+    prefs.approved.insert("/p".into());
+    let result = Index::default().scan(&home, &prefs).unwrap();
+    assert_eq!(
+        result.projects["/p"][0].title.as_deref(),
+        Some("Named task · Subagent")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn a_stopped_project_keeps_frozen_usage_and_forgetting_clears_it() {
     use burnout::{Index, Preferences};
     use std::fs;

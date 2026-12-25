@@ -882,7 +882,11 @@ impl Index {
                 session.title = titles.get(&s.id).cloned();
                 if session.title.is_none() {
                     if let Some(parent) = session.parent_id.as_ref().and_then(|id| titles.get(id)) {
-                        let agent = s.agent_nickname.as_deref().or(s.role.as_deref());
+                        let agent = s.agent_nickname.as_deref().or_else(|| {
+                            s.role.as_deref().filter(|role| {
+                                *role != "Main agent" && *role != "Subagent (role not recorded)"
+                            })
+                        });
                         session.title = Some(match agent {
                             Some(name) => format!("{parent} · Subagent ({name})"),
                             None => format!("{parent} · Subagent"),
