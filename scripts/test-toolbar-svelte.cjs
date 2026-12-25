@@ -68,6 +68,13 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       return [tip.backgroundColor, tip.borderRadius, tip.animationName];
     });
     assert.deepEqual(style, ["rgb(235, 233, 227)", "10px", "sidebar-tip-in"]);
+    const refresh = page.getByRole("button", { name: "Refresh page", exact: true });
+    await refresh.hover();
+    const refreshTip = await refresh.evaluate(node => {
+      const tip = getComputedStyle(node, "::after");
+      return [tip.backgroundColor, tip.borderRadius, tip.animationName];
+    });
+    assert.deepEqual(refreshTip, ["rgb(235, 233, 227)", "10px", "titlebar-tip-in"]);
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await overview.evaluate(node => getComputedStyle(node, "::after").animationName), "none");
     await page.emulateMedia({ reducedMotion: "no-preference" });

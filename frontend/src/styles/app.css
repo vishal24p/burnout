@@ -4,6 +4,10 @@
   from { opacity: 0; transform: translate(-4px, -50%); }
   to { opacity: 1; transform: translate(0, -50%); }
 }
+@keyframes titlebar-tip-in{
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @keyframes rates-in{from{opacity:0;transform:scale(.97) translateY(5px)}to{opacity:1;transform:scale(1) translateY(0)}}
 @keyframes rate-save-spin{to{transform:rotate(360deg)}}
 @keyframes approval-appear{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
@@ -9419,3 +9423,49 @@ html[data-view="06"] .live-permissions .permission-row + .permission-row{border-
 html[data-view="06"] .live-error{color:var(--theme-error, #d96550); margin-block:6px;}
 html[data-view="06"] .live-tray{display:grid; gap:12px; max-width:420px;}
 html[data-view="06"] .live-tray .control{width: fit-content;}
+
+/* Titlebar toolbar buttons use the same pill tooltips as the collapsed sidebar. */
+.burnout-native .burnout-titlebar{overflow: visible;}
+.burnout-native .burnout-titlebar :is(
+  .burnout-sidebar-toggle,
+  .burnout-account-button,
+  .burnout-refresh-button,
+  .ram-button,
+  .sidebar-theme,
+  .burnout-notifications-button
+)[data-tooltip]::after{
+  inset-block-start: calc(100% + 8px);
+  inset-inline: 0 auto;
+  transform: none;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #ebe9e3;
+  color: #161616;
+  font: 13px/16px var(--sans);
+  box-shadow: none;
+  animation: titlebar-tip-in 140ms cubic-bezier(.22, 1, .36, 1) both;}
+.burnout-native .burnout-titlebar :is(.ram-button, .sidebar-theme, .burnout-notifications-button)[data-tooltip]::after{
+  inset-inline: auto 0;}
+@media (prefers-reduced-motion: reduce){
+  .burnout-native .burnout-titlebar :is(
+    .burnout-sidebar-toggle,
+    .burnout-account-button,
+    .burnout-refresh-button,
+    .ram-button,
+    .sidebar-theme,
+    .burnout-notifications-button
+  )[data-tooltip]::after{animation: none;}}
+.burnout-native .burnout-titlebar :is(
+  .burnout-sidebar-toggle,
+  .burnout-account-button,
+  .burnout-refresh-button,
+  .ram-button,
+  .sidebar-theme,
+  .burnout-notifications-button
+)[data-tooltip]:is(:hover, :focus-visible, [data-tooltip-pressed]){z-index: 1;}
+.burnout-native .burnout-titlebar [data-tooltip]:has(+ :popover-open)::after,
+.burnout-native .burnout-titlebar .sidebar-theme[aria-expanded="true"]::after,
+.burnout-native .burnout-titlebar:has(#burnout-account:popover-open) .burnout-account-button[data-tooltip]::after,
+.burnout-native .burnout-titlebar:has(#burnout-notifications:popover-open) .burnout-notifications-button[data-tooltip]::after,
+.burnout-native .burnout-titlebar:has(#burnout-ram:popover-open) .ram-button[data-tooltip]::after{display: none !important;}
