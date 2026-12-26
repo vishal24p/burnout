@@ -25,7 +25,7 @@ Open RAM usage in the title bar to see Burnout and its own WebView2 processes. T
 
 ## Frontend layout
 
-`frontend/src/components` contains the Svelte shell, reusable panels, and loading states. `screens` owns routed layouts and reactive state. `controls` connects those views to Tauri commands; it does not generate per-screen HTML. Vite emits a single HTML entry; Svelte selects among 41 artboard states using the screen route. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
+`frontend/src/components` contains the Svelte shell, reusable panels, and loading states. `screens` owns routed layouts and reactive state. `controls` connects those views to Tauri commands; it does not generate per-screen HTML. Vite emits a single HTML entry; Svelte selects among 42 artboard states using the screen route. See `frontend/src/design-states.json` for the mapping to shared Svelte views. Variants render from local records and native command results, not example data. Stopping a project freezes its saved usage on this device; it does not delete Codex logs.
 
 ## Design references
 
@@ -37,7 +37,7 @@ The original artboards are available on the linked Doop canvas. `design/` export
 - `cargo test --locked --manifest-path desktop/Cargo.toml` runs the desktop crate tests, including startup window bounds.
 - The release workflow runs browser interaction tests in parallel with the Windows build, then checks the exact EXE in a native Windows smoke test. Run `node scripts/test-svelte-build.cjs` after the frontend build to check its route and asset structure. Browser tests do not substitute for a Windows WebView2 smoke test.
 
-Run `node scripts/test-desktop-design-states.cjs` with the built app served from port 8396 to exercise the 41 desktop states with controlled local IPC (including errors, retries, and native actions). The Windows smoke uses genuine fixture JSONL and native app IPC separately.
+Run `node scripts/test-desktop-design-states.cjs` with the built app served from port 8396 to exercise the 42 desktop states with controlled local IPC (including errors, retries, and native actions). The Windows smoke uses genuine fixture JSONL and native app IPC separately.
 
 ## Measure
 
