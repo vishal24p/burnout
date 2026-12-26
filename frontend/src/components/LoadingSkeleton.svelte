@@ -14,11 +14,12 @@
   ] as const;
 
   let compactView = $derived(compact[view as keyof typeof compact]);
-  let overview = $derived(view === "01");
+  let story = $derived(state === "usageStory");
+  let overview = $derived(view === "01" && !story);
   let project = $derived(view === "03");
   let scan = $derived(state === "initialScan");
-  let title = $derived(compactView?.[0] ?? (overview ? "Overview" : project ? "Project" : "Settings"));
-  let status = $derived(compactView?.[2] ?? (scan ? "Reading local sessions…" : overview ? "Loading usage…" : project ? "Loading sessions and usage…" : "Loading settings…"));
+  let title = $derived(compactView?.[0] ?? (story ? "Story" : overview ? "Overview" : project ? "Project" : "Settings"));
+  let status = $derived(compactView?.[2] ?? (scan ? "Reading local sessions…" : story || overview ? "Loading usage…" : project ? "Loading sessions and usage…" : "Loading settings…"));
   let metrics = $derived(overview
     ? ["Estimated credits", "Recorded tokens", "Sessions", "Projects"]
     : ["Estimated credits", "Project tokens", "Sessions", "Models"]);
@@ -104,6 +105,13 @@
             </section>
           </div>
         {/if}
+      {:else if story}
+        <section class="skeleton-panel">
+          <h2>Usage in plain words</h2>
+          {@render shape(420, 18)}
+          {@render shape(360, 18)}
+          {@render shape(280, 18)}
+        </section>
       {:else if compactView}
         <section class="skeleton-panel compact">
           <h2>{compactView[1]}</h2>
