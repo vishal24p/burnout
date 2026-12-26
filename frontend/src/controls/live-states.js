@@ -7,6 +7,7 @@ const topics = {
   "01": ["Overview", "Couldn't load usage"],
   "02": ["Projects", "Couldn't load projects"],
   "03": ["Project", "Couldn't load project"],
+  42: ["Story", "Couldn't load usage"],
   "06": ["Settings", "Couldn't load settings"],
   21: ["Burnout", "Burnout couldn't start"],
   25: [

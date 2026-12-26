@@ -50,13 +50,14 @@ const root =
       0,
       "no samples while closed",
     );
+    const scansBeforeRam = await page.evaluate(() => window.scans);
     const trigger = page.getByRole("button", { name: "RAM usage" });
     await trigger.click({ timeout: 3000 });
     const panel = page.getByRole("region", { name: "RAM usage" });
     await panel.getByText("142.0 MiB", { exact: true }).waitFor();
     assert.equal(
       await page.evaluate(() => window.scans),
-      1,
+      scansBeforeRam,
       "RAM must not trigger a session scan",
     );
     await page.evaluate(() => {

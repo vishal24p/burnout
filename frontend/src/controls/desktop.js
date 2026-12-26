@@ -12,7 +12,7 @@ import { configureProfile } from "./profile.js";
 import { configureSetupTray } from "./setup-tray-bridge.js";
 import { settingsState } from "./settings-state.js";
 
-export function initializeDesktop(page, livePages) {
+export function initializeDesktop(page, livePages, failurePage) {
   "use strict";
   const invoke = window.__TAURI_INTERNALS__?.invoke;
   const params = new URLSearchParams(location.search);
@@ -50,7 +50,7 @@ export function initializeDesktop(page, livePages) {
   let lastData;
   let refreshRender;
   const fail = () =>
-    showFailure(page, () => invoke("change", { op: "open", path: null }));
+    showFailure(failurePage === "42" ? "42" : page, () => invoke("change", { op: "open", path: null }));
   const mutate = async (op, path) => {
     const result = await invoke("change", { op, path: path ?? null });
     if (result === false) return false;

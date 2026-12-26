@@ -162,5 +162,10 @@
   "41": {
     "view": "41",
     "state": "historyFailed"
+  },
+  "42": {
+    "view": "01",
+    "loader": "42",
+    "state": "usageStory"
   }
 }

@@ -12,7 +12,7 @@ function files(folder) {
 assert.deepEqual(files(dir).filter(file => file.endsWith(".html")), [
   path.join(dir, "index.html"),
 ]);
-assert.equal(Object.keys(states).length, 41);
+assert.equal(Object.keys(states).length, 42);
 assert.equal(fs.existsSync(path.join(dir, "screens")), false);
 const appCss = files(path.join(dir, "assets")).filter((file) => /app-.*\.css$/.test(file));
 assert.equal(appCss.length, 1, "production ships one bundled app stylesheet");
@@ -21,7 +21,7 @@ assert.match(index, /<script type="module"[^>]+src="\/?.*assets\//);
 assert.doesNotMatch(index, /<header|<main|Paperroom/);
 assert.ok(fs.existsSync(path.join(dir, "fonts/geist.css")));
 assert.ok(!fs.existsSync(path.join(dir, "app.js")), "do not bundle the preview controller");
-console.log("One HTML entry loads Svelte for all 41 route states.");
+console.log("One HTML entry loads Svelte for all 42 route states.");
 
 require("node:child_process").execSync("node --experimental-strip-types scripts/test-frontend-units.cjs", {
   stdio: "inherit",
