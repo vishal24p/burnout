@@ -87,13 +87,20 @@ function Find-Name([string]$Name,[Windows.Automation.ControlType]$ControlType) {
         }
     } catch [Windows.Automation.ElementNotAvailableException] {}
 }
+function Invoke-Element($el, [string]$Label) {
+    $pattern=$null
+    if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        $pattern.Invoke()
+        return
+    }
+    $bounds = $el.Current.BoundingRectangle
+    if ($bounds.IsEmpty) { throw "$Label did not expose an invokable control." }
+    if ([BurnoutDesktop]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Burnout must be focused for native input.' }
+    Click-ScreenPoint ([int]($bounds.Left + $bounds.Width / 2)) ([int]($bounds.Top + $bounds.Height / 2))
+}
 function Invoke-Control([string]$Name) {
     $el = Wait-For { Find-Name $Name } $Name
-    $pattern=$null
-    if (-not $el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-        throw "$Name did not expose an invokable control."
-    }
-    $pattern.Invoke()
+    Invoke-Element $el $Name
 }
 function Find-Prefix([string]$Prefix) {
     try {
@@ -108,11 +115,7 @@ function Find-Prefix([string]$Prefix) {
 }
 function Invoke-Prefix([string]$Prefix) {
     $el = Wait-For { Find-Prefix $Prefix } $Prefix
-    $pattern=$null
-    if (-not $el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-        throw "$Prefix did not expose an invokable control."
-    }
-    $pattern.Invoke()
+    Invoke-Element $el $Prefix
 }
 function Click-ClientPoint([double]$X,[double]$Y,[switch]$FromRight) {
     $handle = $app.MainWindowHandle
