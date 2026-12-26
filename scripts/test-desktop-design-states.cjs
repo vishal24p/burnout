@@ -28,7 +28,6 @@ const property = (key) => sessionStorage.getItem(key);
             localStorage.setItem("burnout.sidebarCollapsed", "true");
           if (route === "13") localStorage.setItem("burnout.theme.v1", "Light");
           const fail = new Set(["15", "17", "18", "19", "27"]);
-          let samples = 0;
           let holdFirstSnapshot = ["01", "02", "03", "06", "11", "12", "13", "14", "21", "25", "26", "32"].includes(route);
           let limits = 0;
           window.__TAURI_INTERNALS__ = {
@@ -70,15 +69,15 @@ const property = (key) => sessionStorage.getItem(key);
               if (fail.has(route)) throw Error("fixture read failure");
               if (
                 route === "31" &&
-                samples++ > 0 &&
+                sessionStorage.getItem("refresh-armed") &&
                 !sessionStorage.getItem("allow-refresh")
               )
                 throw Error("fixture refresh failure");
               if (holdFirstSnapshot) {
-                holdFirstSnapshot = false;
                 await new Promise((resolve) =>
                   window.addEventListener("fixture-snapshot-ready", resolve, { once: true }),
                 );
+                holdFirstSnapshot = false;
               }
               const stopped =
                 sessionStorage.getItem("last-op") === "stop-project";
@@ -115,7 +114,7 @@ const property = (key) => sessionStorage.getItem(key);
                   projects: ["16", "28"].includes(route)
                     ? {}
                     : { [project]: [session] },
-                  pending: ["08", "36"].includes(route) ? [pending] : [],
+                  pending: ["08", "26", "36"].includes(route) ? [pending] : [],
                 },
               };
             },
@@ -273,6 +272,12 @@ const property = (key) => sessionStorage.getItem(key);
         assert.equal(await page.evaluate(property, "last-op"), "allow-project");
       }
       if (route === "26") {
+        // Value: protects=Tray notification Allow opens the Monitor this project dialog; fails_when=Allow closes the panel and no dialog appears; why_new=Tray previously mounted no ApprovalDialog; seam=none; no_claim=approve IPC after dialog confirm
+        await page.getByRole("button", { name: /^Notifications/ }).click();
+        await page.getByRole("button", { name: /Allow monitoring for Pending Project/ }).click();
+        await page.getByRole("dialog").getByText("Monitor this project?", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Close — decide later" }).click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "Pause monitoring" }).click();
         await page.getByRole("button", { name: "Resume monitoring" }).waitFor();
         await page.getByRole("button", { name: "Quit Burnout" }).click();
@@ -285,6 +290,9 @@ const property = (key) => sessionStorage.getItem(key);
         await page.getByRole("meter").first().waitFor();
       }
       if (route === "31") {
+        await page.evaluate(() =>
+          sessionStorage.setItem("refresh-armed", "yes"),
+        );
         await page.clock.runFor(21000);
         await page
           .getByText("Couldn't refresh usage", { exact: true })
@@ -320,6 +328,13 @@ const property = (key) => sessionStorage.getItem(key);
           .getByText("Actual recorded session", { exact: true })
           .first()
           .waitFor();
+      }
+      // Value: protects=screen 42 renders Story narrative from the live snapshot; fails_when=route 42 loads chrome only or keeps the skeleton; why_new=design-states only smoke-checked titlebar and data-design-state; seam=none; no_claim=chip focus or empty-range copy
+      if (route === "42") {
+        await page.getByRole("heading", { name: "Story", exact: true }).waitFor();
+        await page.getByText("Everything in this period came from", { exact: false }).waitFor();
+        await page.locator(".story-chip", { hasText: "Actual Project" }).waitFor();
+        await page.getByText("you logged", { exact: false }).waitFor();
       }
       assert.equal(
         await page.getByText("Paperroom", { exact: true }).count(),
