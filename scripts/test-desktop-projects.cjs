@@ -23,12 +23,25 @@ const {chromium} = require('playwright');
       if (['real','partial','unknown'].includes(mode)) {
         const row = page.getByRole('link', {name:/Real Project/});
         assert.equal(await row.count(), 1);
-        assert.equal(await row.locator('[data-val="credits"]').textContent(), mode === 'real' ? '1.25' : '—');
+        assert.equal(
+          await row.locator('[data-val="credits"]').textContent(),
+          mode === 'real' ? '1.25' : '—',
+        );
       }
       if (mode === 'pending') {
-        const review = page.getByRole('button', {name:'Review monitoring'});
-        await review.waitFor({timeout:5000});
-        assert.equal(await review.count(), 1);
+        assert.equal(await page.getByRole('button', {name:'Review monitoring'}).count(), 0);
+        const panel = page.locator('#burnout-notifications');
+        assert.equal(await panel.evaluate((el) => el.matches(':popover-open')), false);
+        await page.getByRole('button', { name: /^Notifications/ }).click();
+        await panel.waitFor({ state: 'visible', timeout: 5000 });
+        const allow = page.getByRole('button', { name: /^Allow monitoring/ });
+        await allow.waitFor({ timeout: 5000 });
+        assert.equal(await allow.count(), 1);
+        await page.getByRole('button', { name: 'Dismiss' }).click();
+        await page.waitForFunction(() => {
+          const el = document.getElementById('burnout-notifications');
+          return el && !el.matches(':popover-open') && getComputedStyle(el).display === 'none';
+        });
       }
       if (mode === 'empty') assert.equal(await page.getByText('No monitored projects yet').isVisible(), true);
       if (mode === 'real') {

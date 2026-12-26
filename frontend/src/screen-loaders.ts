@@ -1,6 +1,7 @@
 export const screens = {
   "01": () => import("./screens/Overview-route"),
   "02": () => import("./screens/Projects-route"),
+  "42": () => import("./screens/UsageStory-route"),
   "03": () => import("./screens/Project-route"),
   "06": () => import("./screens/Settings-route"),
   "21": () => import("./screens/Setup-route"),

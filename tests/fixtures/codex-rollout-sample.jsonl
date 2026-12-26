@@ -1,0 +1,3 @@
+{"type":"session_meta","timestamp":"2026-12-24T10:20:49.554Z","payload":{"id":"01a2a77f-7e2b-75f3-a7b5-3f6879bf47c2","cwd":"C:\\Users\\visha\\burnout","source":"vscode","agent_role":"worker"}}
+{"type":"turn_context","payload":{"model":"gpt-6-luna","effort":"high"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":150,"input_tokens":100,"cached_input_tokens":40,"output_tokens":50}}}}

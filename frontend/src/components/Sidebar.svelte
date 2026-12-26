@@ -49,6 +49,26 @@
       >
         <use href="./assets/lucide.svg#folder" />
       </svg><span>Projects</span>
+    </a><a
+      href="?screen=42"
+      class:nav={true}
+      class:on={active === "Story"}
+      aria-label="Story"
+      data-tooltip="Usage story"
+    >
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <use href="./assets/lucide.svg#book-open-text" />
+      </svg><span>Story</span>
     </a>
   </nav>
   <div style="flex:1"></div>

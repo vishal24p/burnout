@@ -68,6 +68,13 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
       return [tip.backgroundColor, tip.borderRadius, tip.animationName];
     });
     assert.deepEqual(style, ["rgb(235, 233, 227)", "10px", "sidebar-tip-in"]);
+    const refresh = page.getByRole("button", { name: "Refresh page", exact: true });
+    await refresh.hover();
+    const refreshTip = await refresh.evaluate(node => {
+      const tip = getComputedStyle(node, "::after");
+      return [tip.backgroundColor, tip.borderRadius, tip.animationName];
+    });
+    assert.deepEqual(refreshTip, ["rgb(235, 233, 227)", "10px", "titlebar-tip-in"]);
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await overview.evaluate(node => getComputedStyle(node, "::after").animationName), "none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -119,8 +126,11 @@ const base = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {key: "burnout.theme.v1", newValue: "Dark"})));
     await page.getByRole("button", { name: "Theme: Dark" }).waitFor();
+    const notification = page.getByRole("button", { name: "Notifications", exact: true });
+    await notification.click();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await page.waitForFunction(() => !document.getElementById("burnout-notifications")?.matches(":popover-open"));
     await page.evaluate(() => { window.deferNotifications = true; });
-    const notification = page.getByRole("button", { name: "Notifications" });
     await notification.click();
     await page.waitForFunction(() => window.requests.length === 1);
     await notification.click();

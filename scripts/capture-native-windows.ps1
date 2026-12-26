@@ -87,13 +87,35 @@ function Find-Name([string]$Name,[Windows.Automation.ControlType]$ControlType) {
         }
     } catch [Windows.Automation.ElementNotAvailableException] {}
 }
+function Invoke-Element($el, [string]$Label) {
+    $pattern=$null
+    if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        $pattern.Invoke()
+        return
+    }
+    $bounds = $el.Current.BoundingRectangle
+    if ($bounds.IsEmpty) { throw "$Label did not expose an invokable control." }
+    if ([BurnoutDesktop]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Burnout must be focused for native input.' }
+    Click-ScreenPoint ([int]($bounds.Left + $bounds.Width / 2)) ([int]($bounds.Top + $bounds.Height / 2))
+}
 function Invoke-Control([string]$Name) {
     $el = Wait-For { Find-Name $Name } $Name
-    $pattern=$null
-    if (-not $el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-        throw "$Name did not expose an invokable control."
-    }
-    $pattern.Invoke()
+    Invoke-Element $el $Name
+}
+function Find-Prefix([string]$Prefix) {
+    try {
+        $handle = $app.MainWindowHandle
+        if ($handle -eq [IntPtr]::Zero) { return }
+        $root = [Windows.Automation.AutomationElement]::FromHandle($handle)
+        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        foreach($el in $found) {
+            if (-not $el.Current.IsOffscreen -and $el.Current.Name.StartsWith($Prefix)) { return $el }
+        }
+    } catch [Windows.Automation.ElementNotAvailableException] {}
+}
+function Invoke-Prefix([string]$Prefix) {
+    $el = Wait-For { Find-Prefix $Prefix } $Prefix
+    Invoke-Element $el $Prefix
 }
 function Click-ClientPoint([double]$X,[double]$Y,[switch]$FromRight) {
     $handle = $app.MainWindowHandle
@@ -198,7 +220,8 @@ try {
     }
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
-        Invoke-Control 'Review monitoring'
+        Invoke-Control ("Notifications, " + (2 - $i) + " pending")
+        Invoke-Prefix 'Allow monitoring for'
         Invoke-Control 'Allow monitoring'
         Start-Sleep -Milliseconds 1200
     }

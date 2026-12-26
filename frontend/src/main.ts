@@ -40,12 +40,16 @@ async function start(route: Route) {
     }
     sessionStorage.removeItem("burnout.historyResult");
   }
-  const { view, state } = designStates[route];
+  const { view, state, loader = view } = designStates[route] as {
+    view: string;
+    state: string;
+    loader?: string;
+  };
   document.documentElement.dataset.view = view;
   configureLoading(view, state);
-  initializeDesktop(view, Object.keys(designStates));
+  initializeDesktop(view, Object.keys(designStates), route);
   const [screen] = await Promise.all([
-    screens[view as keyof typeof screens](),
+    screens[loader as keyof typeof screens](),
     loadStyle(appCssUrl),
     loadStyle("./fonts/geist.css"),
   ]);

@@ -17,7 +17,9 @@
   const openNested = new Map<string, boolean>();
   const effort = (r: UsageRow) => r[2] || "Unknown effort";
   const percent = (credits: number) =>
-    totalCredits > 0 ? ((credits / totalCredits) * 100).toFixed(1) + "%" : "—";
+    Number.isFinite(credits) && Number.isFinite(totalCredits) && totalCredits > 0
+      ? ((credits / totalCredits) * 100).toFixed(1) + "%"
+      : "—";
 </script>
 
 {#snippet chevron()}

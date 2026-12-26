@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { basename, daysAgo } from "../controls/dom.js";
+  import { formatCredits, sumCredits } from "./project-format";
   import { type projectRows, sessionGroups } from "../controls/usage-data.js";
   import ProjectsSkeleton from "../components/ProjectsSkeleton.svelte";
   import ProjectsDateRange from "./ProjectsDateRange.svelte";
@@ -24,7 +25,6 @@
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
   let projects = $state.raw<Projects>([]);
-  let pending = $state.raw<string[]>([]);
   let loading = $state(true);
   let failed = $state(false);
   let refreshFailure = $state.raw<{ lastSuccess: Date; retry: () => Promise<void> } | null>(null);
@@ -36,19 +36,18 @@
   let summaries = $derived(matching.map(project => {
     const visible = project.sessions.filter(session => session.date >= start && session.date <= end);
     const usage = visible.flatMap(session => session.rows);
-    const credits = sum(usage.map(row => row[4]));
+    const credits = sumCredits(usage);
     return {
       project,
       sessions: sessionGroups(project.sessions, visible).length,
       tokens: tokens(sum(usage.map(row => row[3]))),
-      credits: Number.isFinite(credits) ? credits.toFixed(2) : "—",
+      credits: formatCredits(credits),
     };
   }));
-  let approvals = $derived(pending.filter(path => path.toLowerCase().includes(query)));
   let undated = $derived(matching.flatMap(project => project.sessions
     .filter(session => session.date === "Unknown date")
     .map(session => ({ project, session }))));
-  let empty = $derived(!summaries.length && !approvals.length && !undated.length);
+  let empty = $derived(!summaries.length && !undated.length);
 
   function applyRange(nextStart: string, nextEnd: string) {
     start = nextStart;
@@ -62,7 +61,6 @@
     function update(next: Projects) {
       if (!active) return;
       projects = next;
-      pending = bridge!.pendingProjects();
     }
     void bridge.loadProjects().then(
       next => {
@@ -141,12 +139,6 @@
               <span class="mono" data-val="tokens">{summary.tokens}</span>
               <span class="mono" data-val="credits">{summary.credits}</span>
             </a>
-          {/each}
-          {#each approvals as path (path)}
-            <div class="panel row">
-              <div class="primary">{basename(path)}</div>
-              <button type="button" class="control" onclick={() => bridge?.reviewProject(path)}>Review monitoring</button>
-            </div>
           {/each}
           {#if undated.length}
             <section class="panel">

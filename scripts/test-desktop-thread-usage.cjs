@@ -67,7 +67,8 @@ const root = (process.env.BURNOUT_FIXTURE_URL || "http://127.0.0.1:8396") + "/de
     assert.equal(await sessions.getByRole("button", { name: /Builder session|Reviewer session/ }).count(), 0,
       "linked subagents are not separately selectable");
     assert.equal(await tokens.textContent(), "6.5K", "one family includes each recorded thread once");
-    assert.equal(await detail.locator(".detail-cost strong").textContent(), "—");
+    assert.equal(await detail.locator(".detail-cost strong").textContent(), "—",
+      "unpriced linked threads make estimated credits unknown");
     await detail.getByText(/Incomplete usage/).waitFor({ timeout: 5000 });
     const orchestrator = detail.locator(".role-usage").filter({
       has: page.getByText("Orchestrator", { exact: true }),
