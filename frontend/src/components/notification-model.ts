@@ -32,11 +32,20 @@ export function snapshotPending(data: SnapshotLike) {
   return data.usage?.pending ?? [];
 }
 
+export function snapshotIncomplete(data: SnapshotLike) {
+  return (data.usage?.errors ?? 0) > 0;
+}
+
 export function interpretSnapshot(data: SnapshotLike) {
   if (monitoringBlocked(data)) {
-    return { blocked: true as const, data, pending: [] as string[] };
+    return { blocked: true as const, data, pending: [] as string[], incomplete: false };
   }
-  return { blocked: false as const, data, pending: snapshotPending(data) };
+  return {
+    blocked: false as const,
+    data,
+    pending: snapshotPending(data),
+    incomplete: snapshotIncomplete(data),
+  };
 }
 
 export function summaryCopy(count: number) {

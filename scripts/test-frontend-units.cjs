@@ -34,8 +34,9 @@ const load = (rel) => import(pathToFileURL(path.join(root, rel)).href);
   assert.equal(addRowCredits(1, NaN), 1);
   assert.equal(addRowCredits(1, 0.5), 1.5);
   assert.ok(Number.isNaN(sumCredits([["r", "m", "e", 1, NaN]])));
-  assert.equal(sumCredits([["r", "m", "e", 1, 1], ["r", "m", "e", 1, NaN]]), 1);
-  assert.deepEqual(totals([["r", "m", "e", 2, 1], ["r", "m", "e", 3, NaN]]), [5, 1]);
+  assert.ok(Number.isNaN(sumCredits([["r", "m", "e", 1, 1], ["r", "m", "e", 1, NaN]])));
+  assert.deepEqual(totals([["r", "m", "e", 2, 1], ["r", "m", "e", 3, 1]]), [5, 2]);
+  assert.ok(Number.isNaN(totals([["r", "m", "e", 2, 1], ["r", "m", "e", 3, NaN]])[1]));
   assert.ok(Number.isNaN(totals([["r", "m", "e", 2, NaN]])[1]));
 
   const { recordedRole, usageRowRole } = await load("controls/usage-role.ts");
@@ -69,6 +70,8 @@ const load = (rel) => import(pathToFileURL(path.join(root, rel)).href);
   assert.equal(nm.monitoringBlocked({ usage: { errors: 1 } }), false);
   assert.deepEqual(nm.blockedMessage({ paused: true })[0], "Monitoring is paused");
   assert.deepEqual(nm.interpretSnapshot({ usage: { pending: ["/a"], errors: 1 } }).pending, ["/a"]);
+  assert.equal(nm.interpretSnapshot({ usage: { pending: [], errors: 1 } }).incomplete, true);
+  assert.equal(nm.interpretSnapshot({ usage: { pending: [], errors: 0 } }).incomplete, false);
   assert.equal(nm.bellAriaLabel(2), "Notifications, 2 pending");
   assert.equal(nm.pendingCount(false, ["/a"], ["/a", "/b"]), 2);
 

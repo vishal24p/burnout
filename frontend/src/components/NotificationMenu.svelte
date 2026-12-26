@@ -33,10 +33,10 @@
     }
   }
 
-  function applyPending(paths) {
+  function applyPending(paths, incomplete = false) {
     badgePending = paths;
     if (panelOpen) panelPending = paths;
-    setSummary();
+    setSummary(incomplete);
   }
 
   async function syncBadge() {
@@ -46,11 +46,15 @@
       applyPending([]);
       return;
     }
-    applyPending(result.pending);
+    applyPending(result.pending, result.incomplete);
   }
 
-  function setSummary() {
+  function setSummary(incomplete = false) {
     const count = pendingCount(panelOpen, panelPending, badgePending);
+    if (!count && incomplete) {
+      [summary, details] = blockedMessage({ usage: { errors: 1 } });
+      return;
+    }
     ({ summary, details } = summaryCopy(count));
   }
 
@@ -76,7 +80,7 @@
     }
     badgePending = result.pending;
     panelPending = result.pending;
-    setSummary();
+    setSummary(result.incomplete);
   }
 
   function closePanel(event) {

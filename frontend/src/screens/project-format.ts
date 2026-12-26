@@ -25,15 +25,13 @@ export const addRowCredits = (total: number, value: number) =>
   Number.isFinite(value) ? total + value : total;
 
 export const sumCredits = (rows: UsageRow[]) => {
+  if (!rows.length) return NaN;
   let total = 0;
-  let any = false;
   for (const row of rows) {
-    if (Number.isFinite(row[4])) {
-      any = true;
-      total = addRowCredits(total, row[4]);
-    }
+    if (!Number.isFinite(row[4])) return NaN;
+    total += row[4];
   }
-  return any ? total : NaN;
+  return total;
 };
 
 export const totals = (rows: UsageRow[]) => {

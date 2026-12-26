@@ -25,7 +25,7 @@ const {chromium} = require('playwright');
         assert.equal(await row.count(), 1);
         assert.equal(
           await row.locator('[data-val="credits"]').textContent(),
-          mode === 'real' ? '1.25' : mode === 'partial' ? '1.00' : '—',
+          mode === 'real' ? '1.25' : '—',
         );
       }
       if (mode === 'pending') {
