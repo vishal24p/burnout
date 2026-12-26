@@ -17,6 +17,7 @@ const { chromium } = require("playwright");
             return null;
           }
           if (name !== "snapshot") return null;
+          if (window.failSnapshot) throw Error("fixture snapshot failed");
           if (new URLSearchParams(location.search).has("fail") && !sessionStorage.getItem("allow-projects"))
             throw Error("fixture disk read failed");
           const reads = ++snapshots;
@@ -69,6 +70,14 @@ const { chromium } = require("playwright");
     const bell = page.getByRole("button", { name: "Notifications, 1 pending" });
     await bell.waitFor({ timeout: 5000 });
     assert.equal(await page.locator(".burnout-notifications-badge").textContent(), "1");
+    // Value: protects=a later snapshot poll error keeps the last pending badge; fails_when=badge clears and the panel says caught up after a thrown snapshot; why_new=syncBadge previously treated read errors as an empty queue; seam=none; no_claim=panel error copy on first open
+    await page.evaluate(() => {
+      window.failSnapshot = true;
+      window.dispatchEvent(new Event("burnout:project-approval-decision"));
+    });
+    await page.getByRole("button", { name: "Notifications, 1 pending" }).waitFor({ timeout: 5000 });
+    assert.equal(await page.locator(".burnout-notifications-badge").textContent(), "1");
+    await page.evaluate(() => { window.failSnapshot = false; });
     await bell.click();
     const allow = page.getByRole("button", { name: /Allow monitoring for Pending Project/ });
     await allow.waitFor({ state: "visible" });

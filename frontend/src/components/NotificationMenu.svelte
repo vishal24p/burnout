@@ -41,7 +41,8 @@
 
   async function syncBadge() {
     const result = await fetchSnapshot();
-    if (result.error || result.blocked) {
+    if (result.error) return;
+    if (result.blocked) {
       applyPending([]);
       return;
     }
