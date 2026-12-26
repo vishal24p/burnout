@@ -95,6 +95,25 @@ function Invoke-Control([string]$Name) {
     }
     $pattern.Invoke()
 }
+function Find-Prefix([string]$Prefix) {
+    try {
+        $handle = $app.MainWindowHandle
+        if ($handle -eq [IntPtr]::Zero) { return }
+        $root = [Windows.Automation.AutomationElement]::FromHandle($handle)
+        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        foreach($el in $found) {
+            if (-not $el.Current.IsOffscreen -and $el.Current.Name.StartsWith($Prefix)) { return $el }
+        }
+    } catch [Windows.Automation.ElementNotAvailableException] {}
+}
+function Invoke-Prefix([string]$Prefix) {
+    $el = Wait-For { Find-Prefix $Prefix } $Prefix
+    $pattern=$null
+    if (-not $el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        throw "$Prefix did not expose an invokable control."
+    }
+    $pattern.Invoke()
+}
 function Click-ClientPoint([double]$X,[double]$Y,[switch]$FromRight) {
     $handle = $app.MainWindowHandle
     if ([BurnoutDesktop]::GetForegroundWindow() -ne $handle) { throw 'Burnout must be focused for native input.' }
@@ -198,7 +217,8 @@ try {
     }
     Invoke-Control 'Start monitoring'
     for($i=0;$i -lt 2;$i++){
-        Invoke-Control 'Review monitoring'
+        Invoke-Control ("Notifications, " + (2 - $i) + " pending")
+        Invoke-Prefix 'Allow monitoring for'
         Invoke-Control 'Allow monitoring'
         Start-Sleep -Milliseconds 1200
     }
