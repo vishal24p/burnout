@@ -15,8 +15,7 @@ export function monitoringBlocked(data: SnapshotLike | null | undefined) {
     !data?.usage ||
     data.setup === false ||
     data.sourceAvailable === false ||
-    data.paused === true ||
-    (data.usage.errors ?? 0) > 0
+    data.paused === true
   );
 }
 

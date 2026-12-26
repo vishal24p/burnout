@@ -36,8 +36,7 @@ export const sumCredits = (rows: UsageRow[]) => {
   return any ? total : NaN;
 };
 
-export const totals = (rows: UsageRow[]) =>
-  rows.reduce(
-    ([tokens, credits], row) => [tokens + row[3], addRowCredits(credits, row[4])],
-    [0, 0],
-  );
+export const totals = (rows: UsageRow[]) => {
+  const tokens = rows.reduce((sum, row) => sum + row[3], 0);
+  return [tokens, sumCredits(rows)] as [number, number];
+};

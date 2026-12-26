@@ -36,6 +36,7 @@ const load = (rel) => import(pathToFileURL(path.join(root, rel)).href);
   assert.ok(Number.isNaN(sumCredits([["r", "m", "e", 1, NaN]])));
   assert.equal(sumCredits([["r", "m", "e", 1, 1], ["r", "m", "e", 1, NaN]]), 1);
   assert.deepEqual(totals([["r", "m", "e", 2, 1], ["r", "m", "e", 3, NaN]]), [5, 1]);
+  assert.ok(Number.isNaN(totals([["r", "m", "e", 2, NaN]])[1]));
 
   const { recordedRole, usageRowRole } = await load("controls/usage-role.ts");
   assert.equal(recordedRole(" worker "), "worker");
@@ -65,9 +66,9 @@ const load = (rel) => import(pathToFileURL(path.join(root, rel)).href);
 
   const nm = await load("components/notification-model.ts");
   assert.equal(nm.shortPath("x".repeat(60)).length, 49);
-  assert.ok(nm.monitoringBlocked({ usage: { errors: 1 } }));
+  assert.equal(nm.monitoringBlocked({ usage: { errors: 1 } }), false);
   assert.deepEqual(nm.blockedMessage({ paused: true })[0], "Monitoring is paused");
-  assert.deepEqual(nm.interpretSnapshot({ usage: { pending: ["/a"], errors: 0 } }).pending, ["/a"]);
+  assert.deepEqual(nm.interpretSnapshot({ usage: { pending: ["/a"], errors: 1 } }).pending, ["/a"]);
   assert.equal(nm.bellAriaLabel(2), "Notifications, 2 pending");
   assert.equal(nm.pendingCount(false, ["/a"], ["/a", "/b"]), 2);
 
