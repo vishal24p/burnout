@@ -25,7 +25,7 @@ export const addRowCredits = (total: number, value: number) =>
   Number.isFinite(value) ? total + value : total;
 
 export const sumCredits = (rows: UsageRow[]) => {
-  if (!rows.length) return NaN;
+  if (!rows.length) return 0;
   let total = 0;
   for (const row of rows) {
     if (!Number.isFinite(row[4])) return NaN;

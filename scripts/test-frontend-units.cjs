@@ -33,6 +33,7 @@ const load = (rel) => import(pathToFileURL(path.join(root, rel)).href);
   assert.equal(formatCredits(NaN), "—");
   assert.equal(addRowCredits(1, NaN), 1);
   assert.equal(addRowCredits(1, 0.5), 1.5);
+  assert.equal(sumCredits([]), 0);
   assert.ok(Number.isNaN(sumCredits([["r", "m", "e", 1, NaN]])));
   assert.ok(Number.isNaN(sumCredits([["r", "m", "e", 1, 1], ["r", "m", "e", 1, NaN]])));
   assert.deepEqual(totals([["r", "m", "e", 2, 1], ["r", "m", "e", 3, 1]]), [5, 2]);
